@@ -90,7 +90,7 @@ Because the PS Vita lacks L2/R2 and clickable L3/R3 buttons, five dedicated game
 | Directory | Purpose |
 | --- | --- |
 | [`fpc-toolchain/`](fpc-toolchain/) | `Dockerfile`, `dockerignore`, and `fpc-vita.patch` to build the Free Pascal 3.2.4 `arm-embedded` cross-compiler Docker image on top of VitaSDK |
-| [`vita/`](vita/) | PS Vita build scripts, static symbol-table generator (`gen_symtab.py` / `vitalibs.c`), Pascal/C runtime shims (`vitart.pas`, `vitaos.pas`, `vitafs.c`, `main.c`), and patches (`drl-vita.patch`, `fpcvalkyrie-vita.patch`, `lua51-64bit-chunk.patch`) |
+| [`vita/`](vita/) | PS Vita build scripts, LiveArea art generator (`livearea.py` / `template.xml`), static symbol-table generator (`gen_symtab.py` / `vitalibs.c`), Pascal/C runtime shims (`vitart.pas`, `vitaos.pas`, `vitafs.c`, `main.c`), and patches (`drl-vita.patch`, `fpcvalkyrie-vita.patch`, `lua51-64bit-chunk.patch`) |
 | [`hello/`](hello/) | Standalone 38-test Free Pascal RTL, hard-float ABI, and Vita file I/O verification VPK (`FPCV00001`) |
 | [`native/`](native/) | Native Linux x86_64 DRL build container, WAD inspector (`vdfls.py`), and GDB helper (`err.gdb`) for verifying engine/data compatibility |
 | [`docs/`](docs/) | Step-by-step build instructions ([`BUILDING.md`](docs/BUILDING.md)) and deep technical architecture notes ([`ARCHITECTURE.md`](docs/ARCHITECTURE.md)) |
@@ -104,7 +104,8 @@ The entire build runs reproducibly inside Docker with no host toolchain setup re
 1. Clone `fpcsrc` (`release_3_2_4`), `drl` (`0_10_12`), `fpcvalkyrie` (`0_10_12`), `SDL_mixer` (`516f7ebd`), and Lua `5.1.5` into a workspace alongside this repository.
 2. Apply `fpc-toolchain/fpc-vita.patch` and build the `fpc-vita` Docker image.
 3. Cross-compile patched Lua 5.1.5 (`vita/build-lua51.sh`) and `libSDL3_mixer.a` (`vita/build-sdl3mixer.sh`).
-4. Apply `vita/fpcvalkyrie-vita.patch` and `vita/drl-vita.patch`, then run `vita/build.sh` inside `fpc-vita` to produce `vita/out/jhcvita.vpk`.
+4. *(Optional)* Run `python3 vita/livearea.py` (requires Pillow) to download public Steam store art for AppID `3126530` into gitignored `vita/livearea/` and generate the 8-bit indexed LiveArea PNGs (`icon0.png`, `bg0.png`, `gate.png`, `pic0.png`).
+5. Apply `vita/fpcvalkyrie-vita.patch` and `vita/drl-vita.patch`, then run `vita/build.sh` inside `fpc-vita` to produce `vita/out/jhcvita.vpk` (automatically packing LiveArea artwork if present).
 
 See **[`docs/BUILDING.md`](docs/BUILDING.md)** for the complete, copy-pasteable build walkthrough (including headless builds, regenerating `vitalibs.c`, and running the `hello/` self-test suite).
 
@@ -127,7 +128,7 @@ For full implementation details, see **[`docs/ARCHITECTURE.md`](docs/ARCHITECTUR
 - **Engine / Data Version Matching**: This build targets DRL `0_10_12` (Jupiter Hell Classic `EA DEMO 0.14D`). Future JHC updates that bump the engine version will require rebasing `vita/drl-vita.patch` and `vita/fpcvalkyrie-vita.patch` onto the corresponding upstream tags.
 - **SGX543 GPU Fillrate Optimization**: Currently renders to a 1280×720 virtual FBO and hardware-blits down to 960×544 (`43–44 FPS` on the title screen on real hardware). Rendering natively at 960×544 or optimizing the console/post shaders is planned to reach locked 60 FPS on physical hardware.
 - **Single-Pass Rendering (No Bloom)**: Emissive glow/bloom (`FGlow`) is disabled by default because vitaGL does not support MRT (`glDrawBuffers`). An optional two-pass bloom mode may be explored after fillrate optimization.
-- **LiveArea Artwork**: Original custom LiveArea assets (`icon0.png`, `bg.png`, `startup.png`) are planned for future release packaging.
+- **LiveArea Artwork**: No copyrighted artwork is committed to this repository. Run `python3 vita/livearea.py` before `vita/build.sh` to fetch public Steam store art (AppID `3126530`) into gitignored `vita/livearea/` and pack `icon0.png`, `bg0.png`, `gate.png`, `pic0.png`, and `template.xml` into `jhcvita.vpk`.
 
 ---
 

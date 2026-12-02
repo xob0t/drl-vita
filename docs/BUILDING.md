@@ -8,6 +8,7 @@ This guide builds **`jhcvita.vpk`** completely from scratch using Docker. No loc
 
 - **Docker** (Linux, macOS, or Windows with WSL2)
 - **Git** and **curl** (or **wget**)
+- **Python 3** with **Pillow** (`pip install pillow`, or `uv run --with pillow`) — optional, only needed to generate LiveArea artwork via `vita/livearea.py`
 - ~4 GB of free disk space for the Docker image, upstream source trees, and build outputs
 - Your own legally obtained Jupiter Hell Classic data files (`core.wad`, `jhc.wad`, `config.lua`, `font.dat`, engine `0.10.12` / `EA DEMO 0.14D`) to test or play the resulting VPK
 
@@ -128,7 +129,28 @@ Both patches isolate all Vita-specific code under `{$IFDEF VITA}` so native Linu
 
 ---
 
-## Step 5: Build `jhcvita.vpk`
+## Step 5: Generate LiveArea Artwork (Optional)
+
+No copyrighted store or game artwork is stored in this repository. To package `jhcvita.vpk` with a PS Vita Home Screen bubble icon, LiveArea background, start gate logo, and boot splash screen, run `vita/livearea.py` on the host before building:
+
+```bash
+python3 vita/livearea.py
+# Or without installing Pillow globally:
+# uv run --with pillow python vita/livearea.py
+```
+
+This downloads the public Steam CDN store artwork for Jupiter Hell Classic (AppID `3126530`) once into gitignored `vita/livearea/store/` (no Steam client or login required) and writes four 8-bit indexed PNGs into `vita/livearea/`:
+
+- `icon0.png` (`128×128`, opaque 8-bit indexed — Home Screen bubble)
+- `bg0.png` (`840×500`, opaque 8-bit indexed — LiveArea background)
+- `gate.png` (`280×158`, 8-bit indexed with single transparent entry — LiveArea start gate)
+- `pic0.png` (`960×544`, opaque 8-bit indexed — launch splash screen)
+
+Subsequent runs skip regeneration when `vita/livearea/stamp.txt` matches the script and cached sources (pass `--force` to regenerate).
+
+---
+
+## Step 6: Build `jhcvita.vpk`
 
 Run `vita/build.sh` inside the `fpc-vita` container:
 
@@ -136,7 +158,7 @@ Run `vita/build.sh` inside the `fpc-vita` container:
 docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
 ```
 
-This compiles all ~127k lines of Pascal (`drl.pas` + `fpcvalkyrie` + required FPC FCL packages) with `ppcrossarm -Cn`, compiles `main.c`, `vitafs.c`, and `vitalibs.c` with `arm-vita-eabi-gcc`, links `drl.elf` with `-Wl,--defsym=__sce_headroom=0x10000`, and packages the VPK:
+This compiles all ~127k lines of Pascal (`drl.pas` + `fpcvalkyrie` + required FPC FCL packages) with `ppcrossarm -Cn`, compiles `main.c`, `vitafs.c`, and `vitalibs.c` with `arm-vita-eabi-gcc`, links `drl.elf` with `-Wl,--defsym=__sce_headroom=0x10000`, and packages the VPK (automatically including `vita/livearea/{icon0,bg0,gate,pic0}.png` and `vita/template.xml` when generated):
 
 - `vita/out/drl.elf` (~8.5 MB)
 - `vita/out/jhcvita.vpk` (~4.4 MB, `TITLE_ID=JHCV00001`)

@@ -9,9 +9,10 @@ user/
 jhc-data/
 jhc-run/
 
-# Screenshots containing copyrighted game art
+# Screenshots & generated LiveArea art containing copyrighted store/game art
 native/shots/
 vita/shots/
+vita/livearea/
 
 # Build outputs, binaries, logs, crash dumps
 out/

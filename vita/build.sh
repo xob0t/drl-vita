@@ -79,5 +79,20 @@ echo "=== Packaging VPK ==="
 vita-elf-create out/drl.elf out/drl.velf
 vita-make-fself -s out/drl.velf out/eboot.bin
 vita-mksfoex -s TITLE_ID=JHCV00001 "Jupiter Hell Classic" out/param.sfo
-vita-pack-vpk -s out/param.sfo -b out/eboot.bin out/jhcvita.vpk
+if [ -f livearea/icon0.png ] && [ -f livearea/bg0.png ] && \
+   [ -f livearea/gate.png ] && [ -f livearea/pic0.png ] && \
+   [ -f template.xml ]; then
+  echo "Including LiveArea artwork from vita/livearea/"
+  vita-pack-vpk -s out/param.sfo -b out/eboot.bin \
+    -a livearea/icon0.png=sce_sys/icon0.png \
+    -a livearea/pic0.png=sce_sys/pic0.png \
+    -a livearea/bg0.png=sce_sys/livearea/contents/bg0.png \
+    -a livearea/gate.png=sce_sys/livearea/contents/gate.png \
+    -a template.xml=sce_sys/livearea/contents/template.xml \
+    out/jhcvita.vpk
+else
+  echo "Note: LiveArea artwork not found in vita/livearea/ — packing VPK without LiveArea art."
+  echo "      Run 'python3 vita/livearea.py' on the host (requires Pillow) before build.sh to include it."
+  vita-pack-vpk -s out/param.sfo -b out/eboot.bin out/jhcvita.vpk
+fi
 ls -lh out/drl.elf out/jhcvita.vpk
