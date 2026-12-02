@@ -1,0 +1,2566 @@
+diff --git a/libs/vfmodlibrary.pas b/libs/vfmodlibrary.pas
+index e4fc0dd..301d093 100755
+--- a/libs/vfmodlibrary.pas
++++ b/libs/vfmodlibrary.pas
+@@ -23,7 +23,7 @@ const FMOD_VERSION = $00020223;
+ {$include vfmodconst.inc}
+ {$include vfmodtypes.inc}
+ 
+-{$IFDEF UNIX}
++{$IF defined(UNIX) or defined(VITA)}
+   {$DEFINE calldecl := cdecl}
+ {$ELSE}
+   {$DEFINE calldecl := stdcall}
+diff --git a/libs/vgl3library.pas b/libs/vgl3library.pas
+index 8697bce..b3f4b76 100644
+--- a/libs/vgl3library.pas
++++ b/libs/vgl3library.pas
+@@ -15,7 +15,7 @@ const
+   {$ENDIF}
+ {$ENDIF}
+ 
+-{$IFDEF UNIX}
++{$IF defined(UNIX) or defined(VITA)}
+   {$DEFINE extdecl := cdecl}
+ {$ELSE}
+   {$DEFINE extdecl := stdcall}
+@@ -61,11 +61,13 @@ begin
+   GL3 := TLibrary.Load( aPath );
+   if GL3 = nil then Exit( False );
+ 
+-{$IFDEF UNIX}
++{$IFDEF VITA}
++  Pointer( glExtLoader ) := GetSymbol( 'vglGetProcAddress' );
++{$ELSE}{$IFDEF UNIX}
+   Pointer( glExtLoader ) := GetSymbol( 'glXGetProcAddress' );
+ {$ELSE}
+   Pointer( glExtLoader ) := GetSymbol( 'wglGetProcAddress' );
+-{$ENDIF}
++{$ENDIF}{$ENDIF}
+ 
+ {$include vgl15calls.inc}
+ {$include vgl21calls.inc}
+diff --git a/libs/vluatypes.inc b/libs/vluatypes.inc
+index 790dc1d..727f2a3 100644
+--- a/libs/vluatypes.inc
++++ b/libs/vluatypes.inc
+@@ -10,7 +10,7 @@ type
+ 
+ type
+   lua_Number  = Double;
+-  lua_Integer = int64;
++  lua_Integer = PtrInt;
+ 
+ type
+   lua_Chuckreader = type lua_Reader;
+diff --git a/libs/vsdl3library.pas b/libs/vsdl3library.pas
+index 53ec3af..3caa508 100644
+--- a/libs/vsdl3library.pas
++++ b/libs/vsdl3library.pas
+@@ -4,18 +4,22 @@ unit vsdl3library;
+ {$MINENUMSIZE 4}
+ {$MACRO ON}
+ interface
+-uses Classes, SysUtils, vlibrary,
++uses Classes, SysUtils, vlibrary
+ {$IFDEF WINDOWS}
+-  Windows;
++  , Windows
+ {$ENDIF}
+ {$IFDEF UNIX}
+-  pthreads,
++  , pthreads,
+   baseunix,
+   {$IFDEF DARWIN}
+-     unix;
++     unix
+   {$ELSE}
+-     unix, x, xlib;
++     unix, x, xlib
+   {$ENDIF}
++{$ENDIF};
++
++{$IFDEF VITA}
++type size_t = PtrUInt;
+ {$ENDIF}
+ 
+ const
+@@ -402,16 +406,16 @@ var
+   SDL_SaveFile_IO       : function(src: PSDL_IOStream; const data: Pointer; datasize: SizeT; closeio: SDL_bool): SDL_bool; cdecl;
+   SDL_SaveFile          : function(const file_: PAnsiChar; const data: Pointer; datasize: SizeT): SDL_bool; cdecl;
+ 
+-  SDL_GetBooleanProperty: function( props : SDL_PropertiesID; const name : PAnsiChar; default : Boolean ) : Boolean;
+-  SDL_SetNumberProperty : function( props : SDL_PropertiesID; const name : PAnsiChar; value : Sint32 ) : Boolean;
+-  SDL_CreateProperties  : function : SDL_PropertiesID;
+-  SDL_DestroyProperties : procedure( props : SDL_PropertiesID );
++  SDL_GetBooleanProperty: function( props : SDL_PropertiesID; const name : PAnsiChar; default : Boolean ) : Boolean; cdecl;
++  SDL_SetNumberProperty : function( props : SDL_PropertiesID; const name : PAnsiChar; value : Sint64 ) : Boolean; cdecl;
++  SDL_CreateProperties  : function : SDL_PropertiesID; cdecl;
++  SDL_DestroyProperties : procedure( props : SDL_PropertiesID ); cdecl;
+   SDL_free              : procedure(data: Pointer); cdecl;
+ 
+ { SDL_clipboard.h }
+ var
+-  SDL_SetClipboardText  : function( const text : PAnsiChar ) : Boolean;
+-  SDL_GetClipboardText  : function : PAnsiChar;
++  SDL_SetClipboardText  : function( const text : PAnsiChar ) : Boolean; cdecl;
++  SDL_GetClipboardText  : function : PAnsiChar; cdecl;
+ 
+ var
+   SDL3 : TLibrary = nil;
+@@ -976,7 +980,7 @@ begin
+   U^.ReadOnly   := aReadOnly;
+ 
+   Initialize( IFace );
+-  FillChar(Iface, 0, SizeOf(Iface));
++  FillChar(Iface, SizeOf(Iface), 0);
+   Iface.version := SizeOf(SDL_IOStreamInterface);
+   Iface.size    := @IO_Stream_Size;
+   Iface.seek    := @IO_Stream_Seek;
+diff --git a/libs/vsdl3mixerlibrary.pas b/libs/vsdl3mixerlibrary.pas
+index bc6b706..2fa3280 100644
+--- a/libs/vsdl3mixerlibrary.pas
++++ b/libs/vsdl3mixerlibrary.pas
+@@ -4,19 +4,19 @@ unit vsdl3mixerlibrary;
+ {$MINENUMSIZE 4}
+ {$MACRO ON}
+ interface
+-uses Classes, SysUtils, vlibrary, vsdl3library,
++uses Classes, SysUtils, vlibrary, vsdl3library
+ {$IFDEF WINDOWS}
+-  Windows;
++  , Windows
+ {$ENDIF}
+ {$IFDEF UNIX}
+-  pthreads,
++  , pthreads,
+   baseunix,
+   {$IFDEF DARWIN}
+-     unix;
++     unix
+   {$ELSE}
+-     unix, x, xlib;
++     unix, x, xlib
+   {$ENDIF}
+-{$ENDIF}
++{$ENDIF};
+ 
+ const
+ {$IFDEF WINDOWS}
+diff --git a/libs/vsteamlibrary.pas b/libs/vsteamlibrary.pas
+index ad87e1b..c93696b 100644
+--- a/libs/vsteamlibrary.pas
++++ b/libs/vsteamlibrary.pas
+@@ -18,7 +18,7 @@ const
+   {$ENDIF}
+ {$ENDIF}
+ 
+-{$IFDEF UNIX}
++{$IF defined(UNIX) or defined(VITA)}
+   {$DEFINE extdecl := cdecl}
+ {$ELSE}
+   {$DEFINE extdecl := stdcall}
+diff --git a/libs/vstormlibrary.pas b/libs/vstormlibrary.pas
+index 8158c31..ca0c2ab 100644
+--- a/libs/vstormlibrary.pas
++++ b/libs/vstormlibrary.pas
+@@ -16,7 +16,7 @@ const
+   {$ENDIF}
+ {$ENDIF}
+ 
+-{$IFDEF UNIX}
++{$IF defined(UNIX) or defined(VITA)}
+   {$DEFINE extdecl := cdecl}
+ {$ELSE}
+   {$DEFINE extdecl := stdcall}
+diff --git a/src/vapp.pas b/src/vapp.pas
+index 49505fe..4bae547 100644
+--- a/src/vapp.pas
++++ b/src/vapp.pas
+@@ -350,8 +350,13 @@ begin
+   aPaths.ConfigurationPath := iCandidate + CONFIGURATION_FILE;
+   aPaths.SettingsPath      := iCandidate + SETTINGS_FILE;
+   aPaths.DataPath          := iCandidate;
++{$IFDEF VITA}
++  aPaths.WritePath         := iCandidate;
++  aPaths.ScorePath         := iCandidate;
++{$ELSE}
+   aPaths.WritePath         := '';
+   aPaths.ScorePath         := '';
++{$ENDIF}
+   aPaths.ModuleUserPath    := '';
+ end;
+ 
+diff --git a/src/vaudio.pas b/src/vaudio.pas
+index 09560aa..bdb3a4c 100644
+--- a/src/vaudio.pas
++++ b/src/vaudio.pas
+@@ -67,6 +67,8 @@ type
+     function LoadBackend( const aFileName : AnsiString; aStream : Boolean ) : Pointer; virtual; abstract;
+     function LoadBackendStream( aStream : TStream; aSize : DWord;
+       const aNameHint : AnsiString; aStreamed : Boolean ) : Pointer; virtual; abstract;
++    function LoadBackendSlice( const aFileName : AnsiString; aPos, aSize : DWord;
++      const aNameHint : AnsiString; aStreamed : Boolean ) : Pointer; virtual;
+     procedure FreeBackendAsset( aData : Pointer ); virtual; abstract;
+     function StartBackend( aAssetData : Pointer; aStream, aLoop : Boolean;
+       aMusic : Boolean; aGain : Single ) : Pointer; virtual; abstract;
+@@ -82,6 +84,9 @@ type
+       aMode : TAudioLoadMode = almDefault ) : TAudioAssetHandle; overload;
+     function Load( aStream : TStream; aSize : DWord; const aNameHint : AnsiString;
+       aUsage : TAudioUsage; aMode : TAudioLoadMode = almDefault ) : TAudioAssetHandle; overload;
++    function LoadSlice( const aFileName : AnsiString; aPos, aSize : DWord;
++      const aNameHint : AnsiString; aUsage : TAudioUsage;
++      aMode : TAudioLoadMode = almDefault ) : TAudioAssetHandle; virtual;
+     procedure Unload( aAsset : TAudioAssetHandle );
+     function IsLoaded( aAsset : TAudioAssetHandle ) : Boolean;
+ 
+@@ -234,6 +239,28 @@ begin
+   FAssets[Result-1].Stream := iStream;
+ end;
+ 
++function TAudio.LoadBackendSlice( const aFileName : AnsiString; aPos, aSize : DWord;
++  const aNameHint : AnsiString; aStreamed : Boolean ) : Pointer;
++begin
++  Result := nil;
++end;
++
++function TAudio.LoadSlice( const aFileName : AnsiString; aPos, aSize : DWord;
++  const aNameHint : AnsiString; aUsage : TAudioUsage;
++  aMode : TAudioLoadMode ) : TAudioAssetHandle;
++var iStream : Boolean;
++    iData   : Pointer;
++begin
++  iStream := ( aMode = almStream ) or ((aMode = almDefault) and (aUsage = auMusic));
++  iData := LoadBackendSlice( aFileName, aPos, aSize, aNameHint, iStream );
++  if iData = nil then Exit( 0 );
++  Result := Length(FAssets) + 1;
++  SetLength( FAssets, Result );
++  FAssets[Result-1].Data   := iData;
++  FAssets[Result-1].Loaded := True;
++  FAssets[Result-1].Stream := iStream;
++end;
++
+ procedure TAudio.Unload( aAsset : TAudioAssetHandle );
+ var iIndex, i : Integer;
+ begin
+diff --git a/src/vdf.pas b/src/vdf.pas
+index a4f991e..cd17f1f 100644
+--- a/src/vdf.pas
++++ b/src/vdf.pas
+@@ -71,6 +71,7 @@ TVDataFile = class(TVObject)
+   function GetXMLDocument(const FileName : Ansistring; DirName : Ansistring = '') : TXMLDocument;
+   function GetFile(FileName : Ansistring; DirName : Ansistring = '') : TStream;
+   function GetFileSize(FileName : Ansistring; DirName : Ansistring = '') : Int64;
++  function GetFileSlice( const FileName : AnsiString; DirName : AnsiString; out aFileName : AnsiString; out aPos, aSize : DWord ) : Boolean;
+   function FileExists(FileName : Ansistring; DirName : Ansistring = '') : Boolean;
+   procedure Load(PackageID : AnsiString = '');
+   procedure LoadFile(FileName : Ansistring; PackageID : AnsiString = '');
+@@ -179,6 +180,25 @@ begin
+   Exit(FData[ID].Size);
+ end;
+ 
++function TVDataFile.GetFileSlice( const FileName : AnsiString; DirName : AnsiString; out aFileName : AnsiString; out aPos, aSize : DWord ) : Boolean;
++var Count : DWord;
++begin
++  aFileName := '';
++  aPos      := 0;
++  aSize     := 0;
++  if FFiles = 0 then Exit(False);
++  for Count := 0 to FFiles-1 do
++    if (FData[Count].Dir = DirName) and (FileName = FData[Count].Name) then
++    begin
++      if FData[Count].Flags <> [] then Exit(False);
++      aFileName := FName;
++      aPos      := FData[Count].Pos;
++      aSize     := FData[Count].Size;
++      Exit(True);
++    end;
++  Exit(False);
++end;
++
+ function TVDataFile.FileExists(FileName: Ansistring; DirName: Ansistring): Boolean;
+ var Count : DWord;
+ begin
+diff --git a/src/vglconsole.pas b/src/vglconsole.pas
+index 1be0984..c7c461f 100644
+--- a/src/vglconsole.pas
++++ b/src/vglconsole.pas
+@@ -40,6 +40,9 @@ type TGLConsoleRenderer = class( TIOConsoleRenderer )
+ private
+   procedure Initialize( aFont : TBitmapFont; aLineSpace : DWord );
+   procedure SetData( aIndex : DWord; aChar : Char; aFrontColor, aBackColor : TIOColor ); inline;
++  {$IFDEF VITA}
++  procedure SyncCellTex( aIndex : DWord ); inline;
++  {$ENDIF}
+   function MakeColor( aColor : TIOColor ) : TIOColor;
+ private
+   FDriver       : TIODriver; // borrowed; IO destroys the renderer before its driver
+@@ -59,8 +62,13 @@ private
+   FColor        : packed array of TIOColor;
+   FBColor       : packed array of TIOColor;
+   FCells        : packed array of TGLCell;
++  {$IFDEF VITA}
++  FCellTex      : array of Byte;
++  FDirty        : Boolean;
++  {$ELSE}
+   FDataVBO      : Cardinal;
+   FDataVAO      : Cardinal;
++  {$ENDIF}
+   FDataTexture  : Cardinal;
+   FTriangleVBO  : Cardinal;
+   FTriangleVAO  : Cardinal;
+@@ -87,6 +95,69 @@ const GLFSTriangle : array[0..2] of TVertex2f2f = (
+ );
+ 
+ const
++{$IFDEF VITA}
++GLConsoleVertexShader   : AnsiString =
++'void main(' + #10 +
++'  float2 position,' + #10 +
++'  float2 texcoord,' + #10 +
++'  uniform float4x4 projection,' + #10 +
++'  float4 out gl_Position : POSITION,' + #10 +
++'  float2 out otexcoord : TEXCOORD0' + #10 +
++') {' + #10 +
++'  gl_Position = mul(float4(position, 0.0, 1.0), projection);' + #10 +
++'  otexcoord = texcoord;' + #10 +
++'}' + #10
++;
++
++GLConsoleFragmentShader : AnsiString =
++'float4 main(' + #10 +
++'  float2 otexcoord : TEXCOORD0,' + #10 +
++'  uniform float2 uterm_size,' + #10 +
++'  uniform float2 usheet_size,' + #10 +
++'  uniform float usheet_offset,' + #10 +
++'  uniform float uline_factor,' + #10 +
++'  uniform sampler2D udiffuse : TEXUNIT0,' + #10 +
++'  uniform sampler2D udata : TEXUNIT1,' + #10 +
++'  uniform float3 ucursor,' + #10 +
++'  uniform float ustretch' + #10 +
++') : COLOR {' + #10 +
++'  if (otexcoord.x > 1.0 || otexcoord.y > 1.0)' + #10 +
++'    discard;' + #10 +
++'  float2 coord = otexcoord * uterm_size;' + #10 +
++'  coord.y = uterm_size.y - coord.y;' + #10 +
++'  float2 tc = frac(coord) * float2(1.0, 1.0 + uline_factor) - float2(0.0, uline_factor * 0.5);' + #10 +
++'  if (ustretch > 0.5) tc.y = clamp(tc.y, 0.0, 0.99);' + #10 +
++'' + #10 +
++'  float2 cell = clamp(floor(coord), float2(0.0, 0.0), uterm_size - float2(1.0, 1.0));' + #10 +
++'  float u = (cell.x + 0.5) / uterm_size.x;' + #10 +
++'  float inv_h = 1.0 / (uterm_size.y * 3.0);' + #10 +
++'  float4 fg_color = tex2D(udata, float2(u, (cell.y + 0.5) * inv_h));' + #10 +
++'  float4 bg_color = tex2D(udata, float2(u, (cell.y + uterm_size.y + 0.5) * inv_h));' + #10 +
++'  float raw_glyph = floor(tex2D(udata, float2(u, (cell.y + 2.0 * uterm_size.y + 0.5) * inv_h)).r * 255.0 + 0.5);' + #10 +
++'' + #10 +
++'  float glyph = max(raw_glyph - usheet_offset, 0.0);' + #10 +
++'  float gy = floor(glyph / usheet_size.x + 0.0001);' + #10 +
++'  float gx = floor(glyph - gy * usheet_size.x + 0.5);' + #10 +
++'  float4 tt = tex2D(udiffuse, (float2(gx, gy) + saturate(tc)) / usheet_size);' + #10 +
++'' + #10 +
++'  if (abs(cell.x - ucursor.x) < 0.5 && abs(cell.y - ucursor.y) < 0.5) {' + #10 +
++'    float cglyph = max(ucursor.z - usheet_offset, 0.0);' + #10 +
++'    float cgy = floor(cglyph / usheet_size.x + 0.0001);' + #10 +
++'    float cgx = floor(cglyph - cgy * usheet_size.x + 0.5);' + #10 +
++'    float4 ctt = tex2D(udiffuse, (float2(cgx, cgy) + saturate(tc)) / usheet_size);' + #10 +
++'    tt.x = max(ctt.x, tt.x);' + #10 +
++'  }' + #10 +
++'  if (tc.y < 0.0 || tc.y > 1.0)' + #10 +
++'    tt.x = 0.0;' + #10 +
++'' + #10 +
++'  float3 out_fg = fg_color.xyz * tt.x;' + #10 +
++'  float3 out_bg = bg_color.xyz * (1.0 - tt.x);' + #10 +
++'  float fg_a = fg_color.w * tt.x;' + #10 +
++'  float bg_a = bg_color.w * (1.0 - tt.x);' + #10 +
++'  return float4(out_fg + out_bg, fg_a + bg_a);' + #10 +
++'}' + #10
++;
++{$ELSE}
+ GLConsoleVertexShader   : AnsiString =
+ '#version 330' + #10 +
+ 'layout( location = 0 ) in vec2 position;' + #10 +
+@@ -170,6 +241,7 @@ GLConsoleFragmentShader : AnsiString =
+ '    frag_color = vec4( out_fg + out_bg, fg_a + bg_a );' + #10 +
+ '}'+ #10
+ ;
++{$ENDIF}
+ 
+ 
+ function TGLConsoleRenderer.MakeColor( aColor : TIOColor ) : TIOColor;
+@@ -182,14 +254,54 @@ end;
+ 
+ { TGLConsoleRenderer }
+ 
++{$IFDEF VITA}
++procedure TGLConsoleRenderer.SyncCellTex( aIndex : DWord );
++var iCellCount : DWord;
++    iOff       : DWord;
++    iFG        : Cardinal;
++    iBG        : Cardinal;
++begin
++  iCellCount := FSizeX * FSizeY;
++  iFG := FCells[ aIndex ].fgcolor;
++  iOff := aIndex * 4;
++  FCellTex[ iOff     ] := Byte( ( iFG shr 24 ) and $FF );
++  FCellTex[ iOff + 1 ] := Byte( ( iFG shr 16 ) and $FF );
++  FCellTex[ iOff + 2 ] := Byte( ( iFG shr  8 ) and $FF );
++  FCellTex[ iOff + 3 ] := Byte( ( ( iFG and $0F ) * 255 + 8 ) div 16 );
++
++  iBG := FCells[ aIndex ].bgcolor;
++  iOff := ( aIndex + iCellCount ) * 4;
++  FCellTex[ iOff     ] := Byte( ( iBG shr 24 ) and $FF );
++  FCellTex[ iOff + 1 ] := Byte( ( iBG shr 16 ) and $FF );
++  FCellTex[ iOff + 2 ] := Byte( ( iBG shr  8 ) and $FF );
++  FCellTex[ iOff + 3 ] := Byte( iBG and $FF );
++
++  iOff := ( aIndex + iCellCount * 2 ) * 4;
++  FCellTex[ iOff     ] := Byte( FCells[ aIndex ].glyph and $FF );
++  FCellTex[ iOff + 1 ] := 0;
++  FCellTex[ iOff + 2 ] := 0;
++  FCellTex[ iOff + 3 ] := 255;
++
++  FDirty := True;
++end;
++{$ENDIF}
++
+ procedure TGLConsoleRenderer.Initialize( aFont : TBitmapFont; aLineSpace : DWord );
+ begin
+   Log('Initializing GL Console Renderer...');
+ 
++  {$IFDEF VITA}
++  FProgram  := TGLProgram.Create( GLConsoleVertexShader, GLConsoleFragmentShader,
++    [ GLAttribBind( 0, 'position' ),
++      GLAttribBind( 1, 'texcoord' ) ] );
++  {$ELSE}
+   FProgram  := TGLProgram.Create( GLConsoleVertexShader,   GLConsoleFragmentShader );
+   glGenVertexArrays(1, @FDataVAO);
++  {$ENDIF}
+   glGenVertexArrays(1, @FTriangleVAO);
++  {$IFNDEF VITA}
+   glGenBuffers( 1, @FDataVBO );
++  {$ENDIF}
+   glGenBuffers( 1, @FTriangleVBO );
+ 
+   glGenTextures( 1, @FDataTexture );
+@@ -357,6 +469,9 @@ begin
+     FColor[ iCount ]     := LightGray;
+     if FBSupport then
+       FBColor[ iCount ]  := Black;
++    {$IFDEF VITA}
++    SyncCellTex( iCount );
++    {$ENDIF}
+   end;
+ end;
+ 
+@@ -376,14 +491,19 @@ begin
+       iCoord := iY*FSizeX+iX;
+       FCells[ iCoord ].glyph   := Ord(' ');
+ 
+-      if aBackColor = ColorNone then Continue;
+-      FCells[ iCoord ].fgcolor := IoColors[LightGray];
+-      FColor[ iCoord ]         := LightGray;
+-      if FBSupport then
++      if aBackColor <> ColorNone then
+       begin
+-        FCells[ iCoord ].bgcolor := MakeColor( aBackColor );
+-        FBColor[ iCoord ]  := aBackColor;
++        FCells[ iCoord ].fgcolor := IoColors[LightGray];
++        FColor[ iCoord ]         := LightGray;
++        if FBSupport then
++        begin
++          FCells[ iCoord ].bgcolor := MakeColor( aBackColor );
++          FBColor[ iCoord ]  := aBackColor;
++        end;
+       end;
++      {$IFDEF VITA}
++      SyncCellTex( iCoord );
++      {$ENDIF}
+     end;
+ end;
+ 
+@@ -393,6 +513,9 @@ var iSize   : LongInt;
+     iPLoc   : Integer;
+     iRect   : TIORect;
+     iPart   : TGLVec2f;
++    {$IFDEF VITA}
++    iLineFactor : Single;
++    {$ENDIF}
+ begin
+   Log( 'Resize %dx%d - %d', [ aNewSizeX, aNewSizeY, aLineSpace] );
+   FLineSpace := aLineSpace;
+@@ -402,6 +525,9 @@ begin
+ 
+   SetLength( FColor, iSize );
+   SetLength( FCells, iSize );
++  {$IFDEF VITA}
++  SetLength( FCellTex, iSize * 3 * 4 );
++  {$ENDIF}
+ 
+   if FBSupport then
+     SetLength( FBColor, iSize );
+@@ -412,6 +538,16 @@ begin
+ 
+   iRect   := GetDeviceArea();
+ 
++  {$IFDEF VITA}
++  glBindTexture( GL_TEXTURE_2D, FDataTexture );
++  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
++  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
++  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
++  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
++  glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, FSizeX, FSizeY * 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, @FCellTex[0] );
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  FDirty := False;
++  {$ELSE}
+   glBindVertexArray(FDataVAO);
+   glBindBuffer( GL_TEXTURE_BUFFER, FDataVBO );
+   glBufferData( GL_TEXTURE_BUFFER, FSizeX * FSizeY * sizeof(TGLCell), @(FCells[0]), GL_STREAM_DRAW );
+@@ -420,6 +556,7 @@ begin
+   glBindBuffer( GL_TEXTURE_BUFFER, 0 );
+   glBindTexture( GL_TEXTURE_BUFFER, 0 );
+   glBindVertexArray(0);
++  {$ENDIF}
+ 
+   FProgram.Bind;
+     iPart.Init( FDriver.GetSizeX / iRect.Dim.X, FDriver.GetSizeY / iRect.Dim.Y );
+@@ -437,6 +574,26 @@ begin
+     iPLoc := FProgram.GetUniformLocation('uterm_size');
+     glUniform2f(iPLoc, Single(FSizeX), Single(FSizeY));
+ 
++    {$IFDEF VITA}
++    iPLoc := FProgram.GetUniformLocation('usheet_size');
++    glUniform2f( iPLoc, 32.0, 7.0 );
++
++    iPLoc := FProgram.GetUniformLocation('usheet_offset');
++    glUniform1f( iPLoc, 32.0 );
++
++    if FFont.GylphSize.Y > 0 then
++      iLineFactor := Single(FLineSpace) / Single(FFont.GylphSize.Y)
++    else
++      iLineFactor := 0.0;
++    iPLoc := FProgram.GetUniformLocation('uline_factor');
++    glUniform1f( iPLoc, iLineFactor );
++
++    iPLoc := FProgram.GetUniformLocation('ustretch');
++    if FGlyphStretch then
++      glUniform1f( iPLoc, 1.0 )
++    else
++      glUniform1f( iPLoc, 0.0 );
++    {$ELSE}
+     iPLoc := FProgram.GetUniformLocation('usheet_size');
+     glUniform2i( iPLoc, 32, 7 );
+ 
+@@ -448,6 +605,7 @@ begin
+ 
+     iPLoc := FProgram.GetUniformLocation('ustretch');
+     glUniform1i( iPLoc, Iif( FGlyphStretch, 1, 0 ) );
++    {$ENDIF}
+ 
+     FPCursor := FProgram.GetUniformLocation('ucursor');
+   FProgram.Unbind;
+@@ -497,29 +655,56 @@ begin
+   if (VIO_CON_CURSOR in FCapabilities) and FCurVisible then
+   begin
+     if (MilliSecondsBetween(Now,FStartTime) div 500) mod 2 = 0 then
++      {$IFDEF VITA}
++      glUniform3f( FPCursor, Single(FCursorX), Single(FCursorY), Single(FCGlyph) )
++      {$ELSE}
+       glUniform3i( FPCursor, FCursorX, FCursorY, FCGlyph )
++      {$ENDIF}
+     else
++      {$IFDEF VITA}
++      glUniform3f( FPCursor, -1.0, -1.0, 0.0 );
++      {$ELSE}
+       glUniform3i( FPCursor, -1, -1, 0 );
++      {$ENDIF}
+   end
+   else
++    {$IFDEF VITA}
++    glUniform3f( FPCursor, -1.0, -1.0, 0.0 );
++    {$ELSE}
+     glUniform3i( FPCursor, -1, -1, 0 );
++    {$ENDIF}
+ 
+ 
+   glActiveTexture( GL_TEXTURE0 );
+   glBindTexture( GL_TEXTURE_2D, FFont.GLTexture );
+ 
+   glActiveTexture( GL_TEXTURE1 );
++  {$IFDEF VITA}
++  glBindTexture( GL_TEXTURE_2D, FDataTexture );
++  if FDirty then
++  begin
++    glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, FSizeX, FSizeY * 3, GL_RGBA, GL_UNSIGNED_BYTE, @FCellTex[0] );
++    FDirty := False;
++  end;
++  {$ELSE}
+   glBindTexture( GL_TEXTURE_BUFFER, FDataTexture );
+ 
+   glBindBuffer( GL_TEXTURE_BUFFER, FDataVBO );
+   glBufferSubData( GL_TEXTURE_BUFFER, 0, FSizeX * FSizeY * sizeof(TGLCell), @(FCells[0]) );
++  {$ENDIF}
+ 
+   glBindBuffer( GL_ARRAY_BUFFER, FTriangleVBO );
+   glDrawArrays( GL_TRIANGLES, 0, 3 );
+   FProgram.UnBind;
+   glBindBuffer( GL_ARRAY_BUFFER, 0);
++  {$IFDEF VITA}
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  glActiveTexture( GL_TEXTURE0 );
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  {$ELSE}
+   glBindTexture( GL_TEXTURE_BUFFER, 0 );
+   glBindTexture( GL_TEXTURE_2D, 0 );
++  {$ENDIF}
+   glBindVertexArray(0);
+   glActiveTexture( GL_TEXTURE0 );
+ end;
+@@ -527,8 +712,10 @@ end;
+ destructor TGLConsoleRenderer.Destroy;
+ begin
+   glDeleteTextures(1, @FDataTexture );
++  {$IFNDEF VITA}
+   glDeleteBuffers(1, @FDataVBO);
+   glDeleteVertexArrays(1, @FDataVAO);
++  {$ENDIF}
+   glDeleteVertexArrays(1, @FTriangleVAO);
+   FreeAndNil( FFont );
+   FreeAndNil( FProgram );
+@@ -558,6 +745,9 @@ begin
+     FBColor[ aIndex ] := aBackColor;
+     FCells[ aIndex ].bgcolor := MakeColor( aBackColor );
+   end;
++  {$IFDEF VITA}
++  SyncCellTex( aIndex );
++  {$ENDIF}
+ end;
+ 
+ function TGLConsoleRenderer.GetSupportedCapabilities : TIOConsoleCapSet;
+@@ -593,7 +783,14 @@ begin
+     1 + 2 * y / iRect.Dim.Y, -1, 1 );
+   FProgram.Bind;
+   glUniformMatrix4fv( FProgram.GetUniformLocation( 'projection' ), 1, GL_FALSE, @iMatrix[0] );
++  {$IFDEF VITA}
++  if FFont.GylphSize.Y > 0 then
++    glUniform1f( FProgram.GetUniformLocation( 'uline_factor' ), Single(FLineSpace) / Single(FFont.GylphSize.Y) )
++  else
++    glUniform1f( FProgram.GetUniformLocation( 'uline_factor' ), 0.0 );
++  {$ELSE}
+   glUniform1i( FProgram.GetUniformLocation( 'uline_space' ), FLineSpace );
++  {$ENDIF}
+   FProgram.UnBind;
+ end;
+ 
+diff --git a/src/vgldrawarrays.pas b/src/vgldrawarrays.pas
+index dc6493b..af482df 100644
+--- a/src/vgldrawarrays.pas
++++ b/src/vgldrawarrays.pas
+@@ -27,6 +27,9 @@ protected
+   FVAO    : Cardinal;
+   FArrays : TRawArrayArray;
+   FData   : TGLArrayDataArray;
++  {$IFDEF VITA}
++  FFloatScratch : array of Single;
++  {$ENDIF}
+ end;
+ 
+ type TGLDrawArraysArray = specialize TGObjectArray< TGLDrawArrays >;
+@@ -71,12 +74,37 @@ end;
+ 
+ procedure TGLDrawArrays.Update;
+ var iCount : DWord;
++    {$IFDEF VITA}
++    iByteSize : Integer;
++    iIntCount : Integer;
++    iIdx      : Integer;
++    iSrc      : PLongInt;
++    {$ENDIF}
+ begin
+   if FArrays.Size > 0 then
+   for iCount := 0 to FArrays.Size-1 do
+   begin
+     glBindBuffer( GL_ARRAY_BUFFER, FData[iCount].VBO );
+-    glBufferData( GL_ARRAY_BUFFER, FArrays[iCount].Size * FArrays[iCount].ItemSize, FArrays[iCount].Data, GL_STREAM_DRAW );
++    {$IFDEF VITA}
++    if FData[iCount].GLType = GL_INT then
++    begin
++      iByteSize := FArrays[iCount].Size * FArrays[iCount].ItemSize;
++      iIntCount := iByteSize div SizeOf( LongInt );
++      if iIntCount > 0 then
++      begin
++        if Length( FFloatScratch ) < iIntCount then
++          SetLength( FFloatScratch, iIntCount );
++        iSrc := PLongInt( FArrays[iCount].Data );
++        for iIdx := 0 to iIntCount - 1 do
++          FFloatScratch[iIdx] := iSrc[iIdx];
++        glBufferData( GL_ARRAY_BUFFER, iByteSize, @FFloatScratch[0], GL_STREAM_DRAW );
++      end
++      else
++        glBufferData( GL_ARRAY_BUFFER, 0, nil, GL_STREAM_DRAW );
++    end
++    else
++    {$ENDIF}
++      glBufferData( GL_ARRAY_BUFFER, FArrays[iCount].Size * FArrays[iCount].ItemSize, FArrays[iCount].Data, GL_STREAM_DRAW );
+   end;
+   glBindBuffer( GL_ARRAY_BUFFER, 0);
+ end;
+@@ -91,7 +119,12 @@ begin
+   begin
+     glEnableVertexAttribArray( FData[iCount].AttrLoc );
+     glBindBuffer( GL_ARRAY_BUFFER, FData[iCount].VBO );
+-    glVertexAttribPointer( FData[iCount].AttrLoc, FData[iCount].Elements, FData[iCount].GLType, GL_FALSE, 0, nil );
++    {$IFDEF VITA}
++    if FData[iCount].GLType = GL_INT then
++      glVertexAttribPointer( FData[iCount].AttrLoc, FData[iCount].Elements, GL_FLOAT, GL_FALSE, 0, nil )
++    else
++    {$ENDIF}
++      glVertexAttribPointer( FData[iCount].AttrLoc, FData[iCount].Elements, FData[iCount].GLType, GL_FALSE, 0, nil );
+   end;
+ 
+   glDrawArrays( GL_TRIANGLES, 0, FArrays[0].Size * 6 );
+@@ -122,6 +155,9 @@ begin
+   end;
+   glDeleteVertexArrays( 1, @FVAO );
+   FreeAndNil( FData );
++  {$IFDEF VITA}
++  SetLength( FFloatScratch, 0 );
++  {$ENDIF}
+   inherited Destroy;
+ end;
+ 
+diff --git a/src/vglframebuffer.pas b/src/vglframebuffer.pas
+index 2809cd6..b242cc2 100644
+--- a/src/vglframebuffer.pas
++++ b/src/vglframebuffer.pas
+@@ -3,6 +3,8 @@ unit vglframebuffer;
+ interface
+ uses vgltypes, vgenerics;
+ 
++var DefaultFramebufferID : Cardinal = 0;
++
+ type TGLFramebufferAttachment = class
+   private
+     FFormat     : TGLPixelFormat;
+@@ -38,6 +40,8 @@ type TGLFramebuffer = class
+     procedure Bind;
+     procedure Unbind;
+     function GetTextureID( aIndex: Integer = 0 ): Cardinal;
++  public
++    property FramebufferID : Cardinal read FFramebufferID;
+   end;
+ 
+ implementation
+@@ -76,7 +80,11 @@ begin
+     glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+     glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+   end;
+-
++  {$IFDEF VITA}
++  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
++  glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
++  if FIndex = 0 then
++  {$ENDIF}
+   glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + FIndex, GL_TEXTURE_2D, FTextureID, 0 );
+   glBindTexture( GL_TEXTURE_2D, 0 );
+ end;
+@@ -109,8 +117,10 @@ begin
+ end;
+ 
+ procedure TGLFramebuffer.Resize( aNewWidth, aNewHeight: Integer );
++{$IFNDEF VITA}
+ var i        : Integer;
+     iBuffers : array of Cardinal;
++{$ENDIF}
+ begin
+   if ( aNewWidth = FWidth ) and ( aNewHeight = FHeight ) then Exit;
+   if FAttachments.Size < 1 then
+@@ -123,6 +133,9 @@ begin
+     glGenFramebuffers(1, @FFramebufferID);
+   glBindFramebuffer( GL_FRAMEBUFFER, FFramebufferID );
+ 
++  {$IFDEF VITA}
++  FAttachments[0].Resize( aNewWidth, aNewHeight );
++  {$ELSE}
+   Initialize( iBuffers );
+   SetLength( iBuffers, FAttachments.Size );
+   for i := 0 to FAttachments.Size - 1 do
+@@ -130,6 +143,7 @@ begin
+     FAttachments[i].Resize( aNewWidth, aNewHeight );
+     iBuffers[i] := GL_COLOR_ATTACHMENT0 + i;
+   end;
++  {$ENDIF}
+ 
+   if FDepth then
+   begin
+@@ -139,7 +153,9 @@ begin
+     glFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, FDepthID );
+   end;
+ 
++  {$IFNDEF VITA}
+   glDrawBuffers( FAttachments.Size, @iBuffers[0] );
++  {$ENDIF}
+ 
+   if ( glCheckFramebufferStatus(GL_FRAMEBUFFER) <> GL_FRAMEBUFFER_COMPLETE ) then
+     raise Exception.Create('Failed to resize framebuffer to complete state');
+@@ -147,7 +163,7 @@ begin
+   FWidth := aNewWidth;
+   FHeight := aNewHeight;
+ 
+-  glBindFramebuffer( GL_FRAMEBUFFER, 0 );
++  glBindFramebuffer( GL_FRAMEBUFFER, DefaultFramebufferID );
+   glBindRenderbuffer( GL_RENDERBUFFER, 0 );
+ end;
+ 
+@@ -178,7 +194,7 @@ end;
+ 
+ procedure TGLFramebuffer.Unbind;
+ begin
+-  glBindFramebuffer( GL_FRAMEBUFFER, 0 );
++  glBindFramebuffer( GL_FRAMEBUFFER, DefaultFramebufferID );
+ end;
+ 
+ function TGLFramebuffer.GetTextureID( aIndex : Integer = 0 ): Cardinal;
+diff --git a/src/vglimage.pas b/src/vglimage.pas
+index 38697e0..a072ee9 100644
+--- a/src/vglimage.pas
++++ b/src/vglimage.pas
+@@ -27,6 +27,10 @@ begin
+   Assert( aSurface <> nil );
+   iBufSize := QWord(aSurface^.w) * QWord(aSurface^.h) * 4;
+   GetMem(iBuf, iBufSize);
++  {$IFDEF VITA}
++  if iBuf = nil then
++    raise TImageException.Create('LoadImage: out of memory allocating ' + IntToStr(iBufSize) + ' bytes');
++  {$ENDIF}
+   if not SDL_ConvertPixels(
+     aSurface^.w, aSurface^.h,
+     aSurface^.format, aSurface^.pixels, aSurface^.pitch,
+@@ -50,7 +54,15 @@ begin
+   iSDLSurface := IMG_Load( PChar( FileName ) );
+   if iSDLSurface = nil then
+     raise TImageException.Create('LoadImage('+FileName+') : '+SDL_GetError()+' (png/jpg library or file missing?)' );
++  {$IFDEF VITA}
++  try
++    Exit( LoadImage( iSDLSurface ) );
++  finally
++    SDL_DestroySurface( iSDLSurface );
++  end;
++  {$ELSE}
+   Exit( LoadImage( iSDLSurface ) );
++  {$ENDIF}
+ end;
+ 
+ function LoadImage( Stream : TStream; Size : DWord ): TImage;
+@@ -60,7 +72,15 @@ begin
+   iSDLSurface := IMG_Load_IO( SDL_IOFromStream( Stream, Size, False, True ), True );
+   if iSDLSurface = nil then
+     raise TImageException.Create('LoadImage(RWOps) : '+SDL_GetError()+' (png/jpg library or file missing?)' );
++  {$IFDEF VITA}
++  try
++    Exit( LoadImage( iSDLSurface ) );
++  finally
++    SDL_DestroySurface( iSDLSurface );
++  end;
++  {$ELSE}
+   Exit( LoadImage( iSDLSurface ) );
++  {$ENDIF}
+ end;
+ 
+ function UploadImage( Image: TImage; aBlend : Boolean ): DWord;
+diff --git a/src/vglprogram.pas b/src/vglprogram.pas
+index 5c203c1..9de3e62 100644
+--- a/src/vglprogram.pas
++++ b/src/vglprogram.pas
+@@ -4,12 +4,25 @@ interface
+ 
+ uses Classes, SysUtils, vnode;
+ 
++const
++  GL_CG_VERTEX_SHADER_EXT   = $890E;
++  GL_CG_FRAGMENT_SHADER_EXT = $890F;
++
++type
++  TGLAttribBinding = record
++    Index : Cardinal;
++    Name  : AnsiString;
++  end;
++
++function GLAttribBind( aIndex : Cardinal; const aName : AnsiString ) : TGLAttribBinding;
++
+ type
+ 
+ { TGLProgram }
+ 
+  TGLProgram = class( TVObject )
+-  constructor Create( const aVSSource, aFSSource : Ansistring );
++  constructor Create( const aVSSource, aFSSource : Ansistring ); overload;
++  constructor Create( const aVertexCode, aFragmentCode : AnsiString; const aAttribs : array of TGLAttribBinding ); overload;
+   procedure Bind;
+   function GetAttribLocation( const aName : AnsiString ) : Integer;
+   function GetUniformLocation( const aName : AnsiString ) : Integer;
+@@ -20,7 +33,7 @@ type
+   procedure UnBind;
+   destructor Destroy; override;
+ private
+-  procedure Compile( const aVSSource, aFSSource : Ansistring );
++  procedure Compile( const aVSSource, aFSSource : Ansistring; const aAttribs : array of TGLAttribBinding );
+   function CompileShader( aType : Cardinal; const aSource : Ansistring ) : Cardinal;
+ private
+   FProgramID : Cardinal;
+@@ -49,6 +62,12 @@ begin
+   end;
+ end;
+ 
++function GLAttribBind( aIndex : Cardinal; const aName : AnsiString ) : TGLAttribBinding;
++begin
++  Result.Index := aIndex;
++  Result.Name  := aName;
++end;
++
+ { TGLProgram }
+ 
+ constructor TGLProgram.Create(const aVSSource, aFSSource: Ansistring);
+@@ -56,7 +75,15 @@ begin
+   FProgramID := 0;
+   FVShaderID := 0;
+   FFShaderID := 0;
+-  Compile( aVSSource, aFSSource );
++  Compile( aVSSource, aFSSource, [] );
++end;
++
++constructor TGLProgram.Create( const aVertexCode, aFragmentCode : AnsiString; const aAttribs : array of TGLAttribBinding );
++begin
++  FProgramID := 0;
++  FVShaderID := 0;
++  FFShaderID := 0;
++  Compile( aVertexCode, aFragmentCode, aAttribs );
+ end;
+ 
+ procedure TGLProgram.Bind;
+@@ -123,10 +150,11 @@ begin
+   inherited Destroy;
+ end;
+ 
+-procedure TGLProgram.Compile(const aVSSource, aFSSource: Ansistring);
++procedure TGLProgram.Compile(const aVSSource, aFSSource: Ansistring; const aAttribs : array of TGLAttribBinding);
+ var iCompileOK : LongInt;
+     iLength    : LongInt;
+     iBuffer    : AnsiString;
++    i          : Integer;
+ begin
+   iCompileOK := GL_FALSE;
+   FVShaderID := CompileShader( GL_VERTEX_SHADER, aVSSource );
+@@ -136,15 +164,23 @@ begin
+   FProgramID := glCreateProgram();
+   glAttachShader( FProgramID, FVShaderID );
+   glAttachShader( FProgramID, FFShaderID );
++  for i := Low( aAttribs ) to High( aAttribs ) do
++    glBindAttribLocation( FProgramID, aAttribs[i].Index, PChar(aAttribs[i].Name) );
+   glLinkProgram( FProgramID );
+   glGetProgramiv( FProgramID, GL_LINK_STATUS, @iCompileOK);
+   if iCompileOK = 0 then
+   begin
+     iBuffer := '';
+-    SetLength( iBuffer, 1024 );
+-    glGetProgramInfoLog( FProgramID, 1024, @iLength, PChar(iBuffer) );
++    SetLength( iBuffer, 4096 );
++    iLength := 0;
++    glGetProgramInfoLog( FProgramID, 4096, @iLength, PChar(iBuffer) );
++    if iLength < 0 then iLength := 0;
++    if iLength > 4096 then iLength := 4096;
+     SetLength( iBuffer, iLength );
+-    Log( 'glLinkProgram failure : '+ iBuffer );
++    Log( LogError, 'glLinkProgram failure : '+ iBuffer );
++    {$IFDEF VITA}
++    WriteLn( 'glLinkProgram failure : ', iBuffer );
++    {$ENDIF}
+   end;
+ end;
+ 
+@@ -155,9 +191,22 @@ var iCompileOK : LongInt;
+     iPSource   : PChar;
+     iPPSource  : PPChar;
+     iBuffer    : AnsiString;
++    {$IFDEF VITA}
++    iCreateType : Cardinal;
++    {$ENDIF}
+ begin
+   iCompileOK := GL_FALSE;
++  {$IFDEF VITA}
++  if aType = GL_VERTEX_SHADER then
++    iCreateType := GL_CG_VERTEX_SHADER_EXT
++  else if aType = GL_FRAGMENT_SHADER then
++    iCreateType := GL_CG_FRAGMENT_SHADER_EXT
++  else
++    iCreateType := aType;
++  iShaderID  := glCreateShader( iCreateType );
++  {$ELSE}
+   iShaderID  := glCreateShader( aType );
++  {$ENDIF}
+   iPSource   := PChar(aSource);
+   iPPSource  := @iPSource;
+   glShaderSource( iShaderID, 1, iPPSource, nil );
+@@ -166,13 +215,22 @@ begin
+   if iCompileOK = 0 then
+   begin
+     iBuffer := '';
+-    SetLength( iBuffer, 1024 );
+-    glGetShaderInfoLog( iShaderID, 1024, @iLength, PChar(iBuffer) );
++    SetLength( iBuffer, 4096 );
++    iLength := 0;
++    glGetShaderInfoLog( iShaderID, 4096, @iLength, PChar(iBuffer) );
++    if iLength < 0 then iLength := 0;
++    if iLength > 4096 then iLength := 4096;
+     SetLength( iBuffer, iLength );
+     Log( aSource );
+     Log( LogError, 'Shader compile failure : '+ iBuffer );
++    {$IFDEF VITA}
++    WriteLn( 'Shader compile failure : ', iBuffer );
++    WriteLn( aSource );
++    {$ENDIF}
+     glDeleteShader( iShaderID );
++    {$IFNDEF VITA}
+     Readln;
++    {$ENDIF}
+     Exit( 0 );
+   end;
+   Exit( iShaderID );
+diff --git a/src/vglquadrenderer.pas b/src/vglquadrenderer.pas
+index ff0cfb3..5f3e352 100644
+--- a/src/vglquadrenderer.pas
++++ b/src/vglquadrenderer.pas
+@@ -40,6 +40,47 @@ implementation
+ uses vgl3library;
+ 
+ const
++{$IFDEF VITA}
++GLQuadColorVertexShader : Ansistring =
++'void main('+#10+
++'  float3 position,'+#10+
++'  float4 color,'+#10+
++'  uniform float4x4 utransform,'+#10+
++'  float4 out gl_Position : POSITION,'+#10+
++'  float4 out ocolor : TEXCOORD0'+#10+
++') {'+#10+
++'  ocolor = color;'+#10+
++'  gl_Position = mul(float4(position, 1.0), utransform);'+#10+
++'}'+#10;
++GLQuadColorFragmentShader : Ansistring =
++'float4 main('+#10+
++'  float4 ocolor : TEXCOORD0'+#10+
++') : COLOR {'+#10+
++'  return ocolor;'+#10+
++'}'+#10;
++GLQuadTextureVertexShader : Ansistring =
++'void main('+#10+
++'  float3 position,'+#10+
++'  float2 texcoord,'+#10+
++'  float4 color,'+#10+
++'  uniform float4x4 utransform,'+#10+
++'  float4 out gl_Position : POSITION,'+#10+
++'  float2 out otexcoord : TEXCOORD0,'+#10+
++'  float4 out ocolor : TEXCOORD1'+#10+
++') {'+#10+
++'  otexcoord = texcoord;'+#10+
++'  ocolor = color;'+#10+
++'  gl_Position = mul(float4(position, 1.0), utransform);'+#10+
++'}'+#10;
++GLQuadTextureFragmentShader : Ansistring =
++'float4 main('+#10+
++'  float2 otexcoord : TEXCOORD0,'+#10+
++'  float4 ocolor : TEXCOORD1,'+#10+
++'  uniform sampler2D utexture : TEXUNIT0'+#10+
++') : COLOR {'+#10+
++'  return tex2D(utexture, otexcoord) * ocolor;'+#10+
++'}'+#10;
++{$ELSE}
+ GLQuadColorVertexShader : Ansistring =
+ '#version 330 core'+#10+
+ 'layout (location = 0) in vec3 position;'+#10+
+@@ -86,6 +127,7 @@ GLQuadTextureFragmentShader : Ansistring =
+ 'void main() {'+#10+
+ 'frag_color = ocolor * texture( utexture, otexcoord );'+#10+
+ '}'+#10;
++{$ENDIF}
+ 
+ { TGLTexturedColoredQuadLayer }
+ 
+@@ -141,8 +183,18 @@ constructor TGLQuadRenderer.Create;
+ begin
+   inherited Create;
+   FillChar( FProjection, SizeOf( FProjection ), 0 );
++  {$IFDEF VITA}
++  FCProgram   := TGLProgram.Create( GLQuadColorVertexShader, GLQuadColorFragmentShader,
++    [ GLAttribBind( VGL_POSITION_LOCATION, 'position' ),
++      GLAttribBind( VGL_COLOR_LOCATION,    'color' ) ] );
++  FTProgram   := TGLProgram.Create( GLQuadTextureVertexShader, GLQuadTextureFragmentShader,
++    [ GLAttribBind( VGL_POSITION_LOCATION, 'position' ),
++      GLAttribBind( VGL_TEXCOORD_LOCATION, 'texcoord' ),
++      GLAttribBind( VGL_COLOR_LOCATION,    'color' ) ] );
++  {$ELSE}
+   FCProgram   := TGLProgram.Create( GLQuadColorVertexShader,   GLQuadColorFragmentShader );
+   FTProgram   := TGLProgram.Create( GLQuadTextureVertexShader, GLQuadTextureFragmentShader );
++  {$ENDIF}
+ end;
+ 
+ procedure TGLQuadRenderer.Update ( aProjection : TMatrix44 );
+diff --git a/src/vimage.pas b/src/vimage.pas
+index 471a8ad..734a386 100644
+--- a/src/vimage.pas
++++ b/src/vimage.pas
+@@ -32,6 +32,9 @@ TImage = class
+     procedure LinearSaturation( vR, vG, vB : Single );
+     procedure Saturation( vR, vG, vB : Single; cR, cG, cB : Single );
+     procedure ApplyMatrix( Matrix : PSingle );
++    {$IFDEF VITA}
++    procedure ReleaseData;
++    {$ENDIF}
+     destructor Destroy; override;
+   private
+     FRawX  : DWord;
+@@ -282,6 +285,17 @@ begin
+   end;
+ end;
+ 
++{$IFDEF VITA}
++procedure TImage.ReleaseData;
++begin
++  if FData <> nil then
++  begin
++    FreeMem( FData );
++    FData := nil;
++  end;
++end;
++{$ENDIF}
++
+ destructor TImage.Destroy;
+ begin
+   FreeMem( FData );
+diff --git a/src/vioevent.pas b/src/vioevent.pas
+index 2de6300..5b02b5e 100644
+--- a/src/vioevent.pas
++++ b/src/vioevent.pas
+@@ -57,11 +57,19 @@ const IOPadAxisNames : array[TIOPadAxis] of AnsiString =
+ const IOPadButtonNames : array[TIOPadButton] of AnsiString =
+   ( 'INVALID', 'A', 'B', 'X', 'Y', 'BACK', 'GUIDE', 'START', 'LEFTSTICK', 'RIGHTSTICK', 'LEFTSHOULDER', 'RIGHTSHOULDER', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'MISC1', 'RIGHTPADDLE1', 'LEFTPADDLE1', 'RIGHTPADDLE2', 'LEFTPADDLE2', 'TOUCHPAD', 'MISC2', 'MISC3', 'MISC4', 'MISC5', 'MISC6', 'LEFTTRIGGER', 'RIGHTTRIGGER' );
+ 
++{$IFDEF VITA}
++const IOPadButtonDisplayNames : array[TIOPadButton] of AnsiString =
++  ( 'Invalid', 'Cross', 'Circle', 'Square', 'Triangle', 'Select', 'PS', 'Start', 'Left Stick', 'Right Stick', 'L', 'R', 'D-pad Up', 'D-pad Down', 'D-pad Left', 'D-pad Right', 'Misc 1', 'Right Paddle 1', 'Left Paddle 1', 'Right Paddle 2', 'Left Paddle 2', 'Touchpad', 'Misc 2', 'Misc 3', 'Misc 4', 'Misc 5', 'Misc 6', 'L2', 'R2' );
++
++const IOPadButtonShortNames : array[TIOPadButton] of AnsiString =
++  ( 'none', 'X', 'O', 'Sq', 'Tr', 'Sel', 'PS', 'Start', 'L3', 'R3', 'L', 'R', 'D^', 'Dv', 'D<', 'D>', 'M1', 'RP1', 'LP1', 'RP2', 'LP2', 'TP', 'M2', 'M3', 'M4', 'M5', 'M6', 'L2', 'R2' );
++{$ELSE}
+ const IOPadButtonDisplayNames : array[TIOPadButton] of AnsiString =
+   ( 'Invalid', 'A', 'B', 'X', 'Y', 'Back', 'Guide', 'Start', 'Left Stick', 'Right Stick', 'Left Bumper', 'Right Bumper', 'D-pad Up', 'D-pad Down', 'D-pad Left', 'D-pad Right', 'Misc 1', 'Right Paddle 1', 'Left Paddle 1', 'Right Paddle 2', 'Left Paddle 2', 'Touchpad', 'Misc 2', 'Misc 3', 'Misc 4', 'Misc 5', 'Misc 6', 'Left Trigger', 'Right Trigger' );
+ 
+ const IOPadButtonShortNames : array[TIOPadButton] of AnsiString =
+   ( 'none', 'A', 'B', 'X', 'Y', 'Back', 'Guide', 'Start', 'LStk', 'RStk', 'LB', 'RB', 'D^', 'Dv', 'D<', 'D>', 'M1', 'RP1', 'LP1', 'RP2', 'LP2', 'TP', 'M2', 'M3', 'M4', 'M5', 'M6', 'LT', 'RT' );
++{$ENDIF}
+ 
+ const IOPadDeviceNames : array[TIOPadDevice] of AnsiString =
+   ( 'ADDED', 'REMOVED', 'REMAPPED' );
+diff --git a/src/vlibrary.pas b/src/vlibrary.pas
+index c96ccd0..8f8eef4 100644
+--- a/src/vlibrary.pas
++++ b/src/vlibrary.pas
+@@ -4,8 +4,14 @@ interface
+ 
+ uses
+   {$IFDEF UNIX} unix, dl, {$ENDIF}
+-  sysutils, dynlibs;
++  sysutils{$IFNDEF VITA}, dynlibs{$ENDIF};
+ 
++{$IFDEF VITA}
++type
++  TLibHandle = PtrUInt;
++const
++  NilHandle = 0;
++{$ENDIF}
+ 
+ type
+   ELibraryError = class( Exception );
+@@ -34,6 +40,11 @@ implementation
+ uses vos;
+ {$ENDIF}
+ 
++{$IFDEF VITA}
++function vita_lib_load( name : PChar ) : PtrUInt; cdecl; external name 'vita_lib_load';
++function vita_lib_sym( handle : PtrUInt; sym : PChar ) : Pointer; cdecl; external name 'vita_lib_sym';
++{$ENDIF}
++
+ constructor TLibrary.Create( const aName: AnsiString; aHandle: TLibHandle );
+ begin
+   inherited Create;
+@@ -47,6 +58,9 @@ var iHandle  : TLibHandle;
+     iName    : AnsiString;
+ begin
+   iName := aName;
++  {$IFDEF VITA}
++    iHandle := vita_lib_load( PChar(iName) );
++  {$ELSE}
+   {$IFDEF UNIX}
+     {$IFDEF Darwin}
+     if (Pos('.dylib',aName) = 0) and (Pos('/System/',aName) = 0) then
+@@ -62,6 +76,7 @@ begin
+   {$ELSE}
+     iHandle := LoadLibrary( iName );
+   {$ENDIF}
++  {$ENDIF}
+   if iHandle = NilHandle then
+   begin
+     if aErrorReport
+@@ -75,15 +90,20 @@ end;
+ 
+ function TLibrary.Get( const aSymbol : AnsiString ) : Pointer;
+ begin
++  {$IFDEF VITA}
++  Get := vita_lib_sym( FHandle, PChar( aSymbol ) );
++  {$ELSE}
+   Get := GetProcedureAddress( FHandle, PChar( aSymbol ) );
++  {$ENDIF}
+   if (Get = nil) and FRaise then ELibraryError.Create('Symbol "'+aSymbol+'" not found in library "'+FName+'"!');
+ end;
+ 
+ destructor TLibrary.Destroy;
+ begin
++  {$IFNDEF VITA}
+   UnloadLibrary( FHandle );
++  {$ENDIF}
+   inherited Destroy;
+ end;
+ 
+ end.
+-
+diff --git a/src/vlog.pas b/src/vlog.pas
+index 6a8503f..f46eacc 100644
+--- a/src/vlog.pas
++++ b/src/vlog.pas
+@@ -13,7 +13,7 @@
+ unit vlog;
+ interface
+ uses Classes, SysUtils, vutil, vgenerics
+-  {$IFDEF WINDOWS}, Windows {$ELSE}, BaseUnix {$ENDIF};
++  {$IFDEF WINDOWS}, Windows {$ELSE}{$IFNDEF VITA}, BaseUnix {$ENDIF}{$ENDIF};
+ 
+ type
+   // Log callback type for TCallbackLogSink.
+@@ -272,7 +272,7 @@ procedure LogSystemInfo();
+ 
+ implementation
+ 
+-{$IFNDEF WINDOWS}uses Unix;{$ENDIF}
++{$IF not defined(WINDOWS) and not defined(VITA)}uses Unix;{$ENDIF}
+ 
+ { TLogSink }
+ 
+@@ -408,7 +408,7 @@ begin
+     {$IFDEF WINDOWS}
+     FlushFileBuffers( FStream.Handle );
+     {$ELSE}
+-    FpFsync( FStream.Handle );
++    {$IFNDEF VITA}FpFsync( FStream.Handle );{$ENDIF}
+     {$ENDIF}
+   except
+   end;
+diff --git a/src/vnullio.pas b/src/vnullio.pas
+new file mode 100644
+index 0000000..57f69af
+--- /dev/null
++++ b/src/vnullio.pas
+@@ -0,0 +1,318 @@
++{$INCLUDE valkyrie.inc}
++unit vnullio;
++interface
++uses SysUtils, vioevent, viotypes, vioconsole;
++
++type
++  TNullIODriver = class( TIODriver )
++    constructor Create( aCols : Word = 80; aRows : Word = 25 );
++    function PollEvent( out aEvent : TIOEvent ) : Boolean; override;
++    function PeekEvent( out aEvent : TIOEvent ) : Boolean; override;
++    function EventPending : Boolean; override;
++    procedure SetEventMask( aMask : TIOEventType ); override;
++    procedure Sleep( Milliseconds : DWord ); override;
++    procedure PreUpdate; override;
++    procedure PostUpdate; override;
++    function GetMs : DWord; override;
++    function GetSizeX : DWord; override;
++    function GetSizeY : DWord; override;
++    function GetMousePos( out aResult : TIOPoint ) : Boolean; override;
++    function GetMouseButtonState( out aResult : TIOMouseButtonSet ) : Boolean; override;
++    function GetModKeyState : TIOModKeySet; override;
++    procedure SetTitle( const aLongTitle : AnsiString; const aShortTitle : AnsiString = '' ); override;
++  private
++    FCols      : Word;
++    FRows      : Word;
++    FStartTick : QWord;
++    FFrames    : DWord;
++    FStep      : DWord;
++    FKeyUpNext : Byte;
++    FKeyUpFrame: DWord;
++  end;
++
++  TNullConsoleRenderer = class( TIOConsoleRenderer )
++    constructor Create( aCols : Word = 80; aRows : Word = 25; aReqCapabilities : TIOConsoleCapSet = [] );
++    procedure OutputChar( x, y : Integer; aColor : TIOColor; chr : char ); override;
++    procedure OutputChar( x, y : Integer; aFrontColor, aBackColor : TIOColor; chr : char ); override;
++    function GetChar( x, y : Integer ) : Char; override;
++    function GetColor( x, y : Integer ) : TIOColor; override;
++    function GetBackColor( x, y : Integer ) : TIOColor; override;
++    procedure MoveCursor( x, y : Integer ); override;
++    procedure ShowCursor; override;
++    procedure HideCursor; override;
++    procedure Update; override;
++    procedure Clear; override;
++    procedure ClearRect( x1, y1, x2, y2 : Integer; aBackColor : TIOColor = 0 ); override;
++    function GetDeviceArea : TIORect; override;
++    function GetSupportedCapabilities : TIOConsoleCapSet; override;
++    procedure DumpToStdout;
++  private
++    FChars : array of Char;
++    FFG    : array of TIOColor;
++    FBG    : array of TIOColor;
++    FCurX  : Integer;
++    FCurY  : Integer;
++    FDumps : DWord;
++  end;
++
++var
++  NullConsole : TNullConsoleRenderer = nil;
++
++implementation
++
++uses vutil;
++
++{ TNullIODriver }
++
++constructor TNullIODriver.Create( aCols : Word; aRows : Word );
++begin
++  inherited Create;
++  FCols := aCols;
++  FRows := aRows;
++  FStartTick := GetTickCount64;
++  FFrames := 0;
++  FStep := 0;
++  FKeyUpNext := 0;
++  FKeyUpFrame := 0;
++  ClearInterrupts;
++end;
++
++function TNullIODriver.PollEvent( out aEvent : TIOEvent ) : Boolean;
++const
++  SCRIPT_LEN = 14;
++  SCRIPT_KEYS : array[0..SCRIPT_LEN-1] of Byte = (
++    VKEY_ENTER, VKEY_ENTER, VKEY_ENTER, VKEY_ENTER, VKEY_ENTER,
++    VKEY_ENTER, VKEY_ENTER, VKEY_ENTER, VKEY_ENTER, VKEY_ENTER,
++    VKEY_RIGHT, VKEY_RIGHT, VKEY_DOWN, VKEY_DOWN
++  );
++var
++  k : Byte;
++begin
++  FillChar( aEvent, SizeOf(aEvent), 0 );
++  {$IFDEF VITA_HEADLESS}
++  if (FKeyUpNext <> 0) and (FFrames >= FKeyUpFrame) then
++  begin
++    aEvent.EType := VEVENT_KEYUP;
++    aEvent.Key.Code := FKeyUpNext;
++    aEvent.Key.Pressed := False;
++    FKeyUpNext := 0;
++    Exit( True );
++  end;
++  if (FKeyUpNext = 0) and (FFrames >= (FStep + 1) * 6) and (FStep <= SCRIPT_LEN) then
++  begin
++    if (FStep in [0, 1, 9, 10, SCRIPT_LEN]) and (NullConsole <> nil) then
++      NullConsole.DumpToStdout;
++    if FStep < SCRIPT_LEN then
++    begin
++      k := SCRIPT_KEYS[FStep];
++      Inc( FStep );
++      aEvent.EType := VEVENT_KEYDOWN;
++      aEvent.Key.Code := k;
++      if k = VKEY_ENTER then aEvent.Key.ASCII := #13;
++      aEvent.Key.Pressed := True;
++      FKeyUpNext := k;
++      FKeyUpFrame := FFrames + 2;
++      Exit( True );
++    end
++    else
++    begin
++      Inc( FStep );
++      aEvent.EType := VEVENT_SYSTEM;
++      aEvent.System.Code := VIO_SYSEVENT_QUIT;
++      if Assigned( FOnQuit ) then
++        FOnQuit( aEvent );
++      Exit( True );
++    end;
++  end;
++  {$ENDIF}
++  Result := False;
++end;
++
++function TNullIODriver.PeekEvent( out aEvent : TIOEvent ) : Boolean;
++begin
++  FillChar( aEvent, SizeOf(aEvent), 0 );
++  Result := False;
++end;
++
++function TNullIODriver.EventPending : Boolean;
++begin
++  {$IFDEF VITA_HEADLESS}
++  if ((FKeyUpNext <> 0) and (FFrames >= FKeyUpFrame)) or ((FKeyUpNext = 0) and (FFrames >= (FStep + 1) * 6) and (FStep <= 14)) then Exit( True );
++  {$ENDIF}
++  Result := False;
++end;
++
++procedure TNullIODriver.SetEventMask( aMask : TIOEventType );
++begin
++end;
++
++procedure TNullIODriver.Sleep( Milliseconds : DWord );
++begin
++  SysUtils.Sleep( Milliseconds );
++end;
++
++procedure TNullIODriver.PreUpdate;
++begin
++end;
++
++procedure TNullIODriver.PostUpdate;
++begin
++  Inc( FFrames );
++  SysUtils.Sleep( 16 );
++end;
++
++function TNullIODriver.GetMs : DWord;
++begin
++  Result := DWord( GetTickCount64 - FStartTick );
++end;
++
++function TNullIODriver.GetSizeX : DWord;
++begin
++  Result := FCols;
++end;
++
++function TNullIODriver.GetSizeY : DWord;
++begin
++  Result := FRows;
++end;
++
++function TNullIODriver.GetMousePos( out aResult : TIOPoint ) : Boolean;
++begin
++  aResult.Init( 0, 0 );
++  Result := False;
++end;
++
++function TNullIODriver.GetMouseButtonState( out aResult : TIOMouseButtonSet ) : Boolean;
++begin
++  aResult := [];
++  Result := False;
++end;
++
++function TNullIODriver.GetModKeyState : TIOModKeySet;
++begin
++  Result := [];
++end;
++
++procedure TNullIODriver.SetTitle( const aLongTitle : AnsiString; const aShortTitle : AnsiString );
++begin
++end;
++
++{ TNullConsoleRenderer }
++
++constructor TNullConsoleRenderer.Create( aCols : Word; aRows : Word; aReqCapabilities : TIOConsoleCapSet );
++begin
++  inherited Create( aCols, aRows, aReqCapabilities );
++  SetLength( FChars, aCols * aRows );
++  SetLength( FFG, aCols * aRows );
++  SetLength( FBG, aCols * aRows );
++  FCurX := 1;
++  FCurY := 1;
++  FDumps := 0;
++  Clear;
++  NullConsole := Self;
++end;
++
++procedure TNullConsoleRenderer.OutputChar( x, y : Integer; aColor : TIOColor; chr : char );
++var i : Integer;
++begin
++  if (x < 1) or (y < 1) or (x > FSizeX) or (y > FSizeY) then Exit;
++  i := (y - 1) * FSizeX + (x - 1);
++  FChars[i] := chr;
++  FFG[i] := aColor;
++end;
++
++procedure TNullConsoleRenderer.OutputChar( x, y : Integer; aFrontColor, aBackColor : TIOColor; chr : char );
++var i : Integer;
++begin
++  if (x < 1) or (y < 1) or (x > FSizeX) or (y > FSizeY) then Exit;
++  i := (y - 1) * FSizeX + (x - 1);
++  FChars[i] := chr;
++  FFG[i] := aFrontColor;
++  FBG[i] := aBackColor;
++end;
++
++function TNullConsoleRenderer.GetChar( x, y : Integer ) : Char;
++begin
++  if (x < 1) or (y < 1) or (x > FSizeX) or (y > FSizeY) then Exit(' ');
++  Result := FChars[(y - 1) * FSizeX + (x - 1)];
++end;
++
++function TNullConsoleRenderer.GetColor( x, y : Integer ) : TIOColor;
++begin
++  if (x < 1) or (y < 1) or (x > FSizeX) or (y > FSizeY) then Exit(0);
++  Result := FFG[(y - 1) * FSizeX + (x - 1)];
++end;
++
++function TNullConsoleRenderer.GetBackColor( x, y : Integer ) : TIOColor;
++begin
++  if (x < 1) or (y < 1) or (x > FSizeX) or (y > FSizeY) then Exit(0);
++  Result := FBG[(y - 1) * FSizeX + (x - 1)];
++end;
++
++procedure TNullConsoleRenderer.MoveCursor( x, y : Integer );
++begin
++  FCurX := x;
++  FCurY := y;
++end;
++
++procedure TNullConsoleRenderer.ShowCursor; begin end;
++procedure TNullConsoleRenderer.HideCursor; begin end;
++procedure TNullConsoleRenderer.Update; begin end;
++
++procedure TNullConsoleRenderer.Clear;
++var i : Integer;
++begin
++  for i := 0 to High(FChars) do
++  begin
++    FChars[i] := ' ';
++    FFG[i] := LightGray;
++    FBG[i] := Black;
++  end;
++end;
++
++procedure TNullConsoleRenderer.ClearRect( x1, y1, x2, y2 : Integer; aBackColor : TIOColor );
++var x, y, i : Integer;
++begin
++  for y := y1 to y2 do
++    for x := x1 to x2 do
++      if (x >= 1) and (y >= 1) and (x <= FSizeX) and (y <= FSizeY) then
++      begin
++        i := (y - 1) * FSizeX + (x - 1);
++        FChars[i] := ' ';
++        FBG[i] := aBackColor;
++      end;
++end;
++
++function TNullConsoleRenderer.GetDeviceArea : TIORect;
++begin
++  Result.Pos.Init( 1, 1 );
++  Result.Dim.Init( FSizeX, FSizeY );
++end;
++
++function TNullConsoleRenderer.GetSupportedCapabilities : TIOConsoleCapSet;
++begin
++  Result := [ VIO_CON_BGCOLOR, VIO_CON_CURSOR ];
++end;
++
++procedure TNullConsoleRenderer.DumpToStdout;
++var x, y : Integer;
++    line : AnsiString;
++    c : Char;
++begin
++  Inc( FDumps );
++  WriteLn('=== CONSOLE DUMP #', FDumps, ' (', FSizeX, 'x', FSizeY, ') ===');
++  for y := 1 to FSizeY do
++  begin
++    SetLength( line, FSizeX );
++    for x := 1 to FSizeX do
++    begin
++      c := FChars[(y - 1) * FSizeX + (x - 1)];
++      if (Ord(c) < 32) or (Ord(c) > 126) then c := '.';
++      line[x] := c;
++    end;
++    WriteLn( '|', line, '|' );
++  end;
++  WriteLn('=== END CONSOLE DUMP ===');
++end;
++
++end.
+diff --git a/src/vos.pas b/src/vos.pas
+index 08cb872..94df802 100644
+--- a/src/vos.pas
++++ b/src/vos.pas
+@@ -141,6 +141,9 @@ begin
+ {$IFDEF Win32}
+   Result := ExtractFilePath(ParamStr(0));
+ {$ENDIF}
++{$IFDEF VITA}
++  Result := 'ux0:data/jhc/';
++{$ENDIF}
+ end;
+ 
+ function GetOSXFrameworksPath: AnsiString;
+diff --git a/src/vparticleengine.pas b/src/vparticleengine.pas
+index 735fbf4..aba0358 100644
+--- a/src/vparticleengine.pas
++++ b/src/vparticleengine.pas
+@@ -16,7 +16,7 @@ type
+   );
+   TParticleFlags = set of TParticleFlag;
+ 
+-  TParticle = packed record
++  TParticle = {$IFDEF VITA}record{$ELSE}packed record{$ENDIF}
+     Position       : TVec3f;
+     Origin         : TVec3f;
+     Velocity       : TVec3f;
+@@ -51,7 +51,7 @@ type
+   TEmitterFlags = set of TEmitterFlag;
+ 
+   PParticleEmitterData = ^TParticleEmitterData;
+-  TParticleEmitterData = packed record
++  TParticleEmitterData = {$IFDEF VITA}record{$ELSE}packed record{$ENDIF}
+     Flags           : TEmitterFlags;
+     Shape           : TEmitterShape;
+     ShapeParams     : TVec3f;
+@@ -79,7 +79,7 @@ type
+     BurstCount      : Word;
+   end;
+ 
+-  TParticleEmitter = packed record
++  TParticleEmitter = {$IFDEF VITA}record{$ELSE}packed record{$ENDIF}
+     Used          : Boolean;
+     Active        : Boolean;
+     HasBurst      : Boolean;
+diff --git a/src/vsdlaudio.pas b/src/vsdlaudio.pas
+index ceea8df..e00eb1f 100644
+--- a/src/vsdlaudio.pas
++++ b/src/vsdlaudio.pas
+@@ -9,9 +9,13 @@ type
+   TSDLAudio = class(TAudio)
+   private type
+     TSDLAsset = record
+-      Audio  : PMIX_Audio;
+-      IO     : PSDL_IOStream;
+-      Stream : Boolean;
++      Audio     : PMIX_Audio;
++      IO        : PSDL_IOStream;
++      Stream    : Boolean;
++      IsSlice   : Boolean;
++      SliceFile : AnsiString;
++      SlicePos  : DWord;
++      SliceSize : DWord;
+     end;
+     PSDLAsset = ^TSDLAsset;
+   private
+@@ -20,6 +24,8 @@ type
+     function LoadBackend( const aFileName : AnsiString; aStream : Boolean ) : Pointer; override;
+     function LoadBackendStream( aStream : TStream; aSize : DWord;
+       const aNameHint : AnsiString; aStreamed : Boolean ) : Pointer; override;
++    function LoadBackendSlice( const aFileName : AnsiString; aPos, aSize : DWord;
++      const aNameHint : AnsiString; aStreamed : Boolean ) : Pointer; override;
+     procedure FreeBackendAsset( aData : Pointer ); override;
+     function StartBackend( aAssetData : Pointer; aStream, aLoop : Boolean;
+       aMusic : Boolean; aGain : Single ) : Pointer; override;
+@@ -33,6 +39,97 @@ type
+ 
+ implementation
+ 
++{$IFDEF VITA}
++function vita_sdl_io_from_file_slice( path : PAnsiChar; offset, size : DWord ) : PSDL_IOStream; cdecl; external name 'vita_sdl_io_from_file_slice';
++{$ENDIF}
++
++{$IFNDEF VITA}
++type
++  TSliceFileStream = class(TStream)
++  private
++    FFile      : TFileStream;
++    FBasePos   : Int64;
++    FSliceSize : Int64;
++    FPos       : Int64;
++  protected
++    function GetSize : Int64; override;
++  public
++    constructor Create( const aFileName : AnsiString; aPos, aSize : DWord );
++    destructor Destroy; override;
++    function Read( var Buffer; Count : Longint ) : Longint; override;
++    function Write( const Buffer; Count : Longint ) : Longint; override;
++    function Seek( const Offset : Int64; Origin : TSeekOrigin ) : Int64; override;
++  end;
++
++constructor TSliceFileStream.Create( const aFileName : AnsiString; aPos, aSize : DWord );
++begin
++  inherited Create;
++  FFile      := TFileStream.Create( aFileName, fmOpenRead or fmShareDenyNone );
++  FBasePos   := aPos;
++  FSliceSize := aSize;
++  FPos       := 0;
++  FFile.Seek( FBasePos, soBeginning );
++end;
++
++destructor TSliceFileStream.Destroy;
++begin
++  FreeAndNil( FFile );
++  inherited Destroy;
++end;
++
++function TSliceFileStream.GetSize : Int64;
++begin
++  Result := FSliceSize;
++end;
++
++function TSliceFileStream.Read( var Buffer; Count : Longint ) : Longint;
++var iRemaining : Int64;
++    iToRead    : Longint;
++begin
++  if (Count <= 0) or (FPos >= FSliceSize) then Exit( 0 );
++  iRemaining := FSliceSize - FPos;
++  if Count > iRemaining then
++    iToRead := Longint( iRemaining )
++  else
++    iToRead := Count;
++  Result := FFile.Read( Buffer, iToRead );
++  if Result > 0 then
++    Inc( FPos, Result );
++end;
++
++function TSliceFileStream.Write( const Buffer; Count : Longint ) : Longint;
++begin
++  Result := 0;
++end;
++
++function TSliceFileStream.Seek( const Offset : Int64; Origin : TSeekOrigin ) : Int64;
++var iTarget : Int64;
++    iActual : Int64;
++begin
++  if (Origin = soCurrent) and (Offset = 0) then
++    Exit( FPos );
++  case Origin of
++    soBeginning : iTarget := Offset;
++    soCurrent   : iTarget := FPos + Offset;
++    soEnd       : iTarget := FSliceSize + Offset;
++  else
++    Exit( FPos );
++  end;
++  if iTarget < 0 then
++    iTarget := 0
++  else if iTarget > FSliceSize then
++    iTarget := FSliceSize;
++  if iTarget <> FPos then
++  begin
++    iActual := FFile.Seek( FBasePos + iTarget, soBeginning );
++    FPos := iActual - FBasePos;
++    if FPos < 0 then FPos := 0;
++    if FPos > FSliceSize then FPos := FSliceSize;
++  end;
++  Result := FPos;
++end;
++{$ENDIF}
++
+ constructor TSDLAudio.Create;
+ begin
+   inherited Create;
+@@ -52,7 +149,7 @@ begin
+   inherited Destroy;
+   if FMixer <> nil then MIX_DestroyMixer(FMixer);
+   if SDL3_mixer <> nil then MIX_Quit;
+-  SDL_Quit;
++  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+ end;
+ 
+ function TSDLAudio.LoadBackend( const aFileName : AnsiString; aStream : Boolean ) : Pointer;
+@@ -75,13 +172,36 @@ function TSDLAudio.LoadBackendStream( aStream : TStream; aSize : DWord;
+   const aNameHint : AnsiString; aStreamed : Boolean ) : Pointer;
+ var iAsset : PSDLAsset;
+     iIO    : PSDL_IOStream;
++    {$IFDEF VITA}
++    iBuf   : Pointer;
++    {$ENDIF}
+ begin
+   New( iAsset );
+   FillChar( iAsset^, SizeOf(iAsset^), 0 );
+   iAsset^.Stream := aStreamed;
++  {$IFDEF VITA}
++  if aStreamed then
++  begin
++    iIO := SDL_IOFromStream( aStream, aSize, False, True );
++    iAsset^.IO := SDL_IOCopyToOwningMemStream( iIO, True );
++  end
++  else if aSize > 0 then
++  begin
++    GetMem( iBuf, aSize );
++    try
++      aStream.ReadBuffer( iBuf^, aSize );
++      iIO := SDL_IOFromConstMem( iBuf, aSize );
++      if iIO <> nil then
++        iAsset^.Audio := MIX_LoadAudio_IO( FMixer, iIO, True, True );
++    finally
++      FreeMem( iBuf );
++    end;
++  end;
++  {$ELSE}
+   iIO := SDL_IOFromStream( aStream, aSize, False, True );
+   if aStreamed then iAsset^.IO := SDL_IOCopyToOwningMemStream( iIO, True )
+                else iAsset^.Audio := MIX_LoadAudio_IO( FMixer, iIO, True, True );
++  {$ENDIF}
+   if (iAsset^.IO = nil) and (iAsset^.Audio = nil) then
+   begin
+     Dispose( iAsset );
+@@ -90,11 +210,36 @@ begin
+   Result := iAsset;
+ end;
+ 
++function TSDLAudio.LoadBackendSlice( const aFileName : AnsiString; aPos, aSize : DWord;
++  const aNameHint : AnsiString; aStreamed : Boolean ) : Pointer;
++var iAsset : PSDLAsset;
++begin
++  if (not aStreamed) or (aFileName = '') or (aSize = 0) then Exit( nil );
++  New( iAsset );
++  FillChar( iAsset^, SizeOf(iAsset^), 0 );
++  iAsset^.Stream    := True;
++  iAsset^.IsSlice   := True;
++  iAsset^.SliceFile := aFileName;
++  iAsset^.SlicePos  := aPos;
++  iAsset^.SliceSize := aSize;
++  Result := iAsset;
++end;
++
+ procedure TSDLAudio.FreeBackendAsset( aData : Pointer );
+ var iAsset : PSDLAsset;
+ begin
+   iAsset := PSDLAsset(aData);
+-  if iAsset^.Stream then SDL_CloseIO(iAsset^.IO) else MIX_DestroyAudio(iAsset^.Audio);
++  if not iAsset^.IsSlice then
++  begin
++    if iAsset^.Stream then
++    begin
++      if iAsset^.IO <> nil then SDL_CloseIO(iAsset^.IO);
++    end
++    else
++    begin
++      if iAsset^.Audio <> nil then MIX_DestroyAudio(iAsset^.Audio);
++    end;
++  end;
+   Dispose(iAsset);
+ end;
+ 
+@@ -103,12 +248,60 @@ function TSDLAudio.StartBackend( aAssetData : Pointer; aStream, aLoop : Boolean;
+ var iAsset : PSDLAsset;
+     iTrack : PMIX_Track;
+     iProps : SDL_PropertiesID;
++    {$IFNDEF VITA}
++    iSlice : TSliceFileStream;
++    {$ENDIF}
++    iIO    : PSDL_IOStream;
+ begin
+   iAsset := PSDLAsset(aAssetData);
+   iTrack := MIX_CreateTrack(FMixer);
+   if iTrack = nil then Exit( nil );
+-  if iAsset^.Stream then MIX_SetTrackIOStream( iTrack, iAsset^.IO, False )
+-                    else MIX_SetTrackAudio( iTrack, iAsset^.Audio );
++  if iAsset^.IsSlice then
++  begin
++    {$IFDEF VITA}
++    iIO := vita_sdl_io_from_file_slice( PAnsiChar(iAsset^.SliceFile), iAsset^.SlicePos, iAsset^.SliceSize );
++    if iIO = nil then
++    begin
++      MIX_DestroyTrack( iTrack );
++      Exit( nil );
++    end;
++    {$ELSE}
++    try
++      iSlice := TSliceFileStream.Create( iAsset^.SliceFile, iAsset^.SlicePos, iAsset^.SliceSize );
++    except
++      MIX_DestroyTrack( iTrack );
++      Exit( nil );
++    end;
++    iIO := SDL_IOFromStream( iSlice, iAsset^.SliceSize, True, True );
++    if iIO = nil then
++    begin
++      iSlice.Free;
++      MIX_DestroyTrack( iTrack );
++      Exit( nil );
++    end;
++    {$ENDIF}
++    if not MIX_SetTrackIOStream( iTrack, iIO, True ) then
++    begin
++      MIX_DestroyTrack( iTrack );
++      Exit( nil );
++    end;
++  end
++  else if iAsset^.Stream then
++  begin
++    if not MIX_SetTrackIOStream( iTrack, iAsset^.IO, False ) then
++    begin
++      MIX_DestroyTrack( iTrack );
++      Exit( nil );
++    end;
++  end
++  else
++  begin
++    if not MIX_SetTrackAudio( iTrack, iAsset^.Audio ) then
++    begin
++      MIX_DestroyTrack( iTrack );
++      Exit( nil );
++    end;
++  end;
+   MIX_SetTrackGain( iTrack, aGain );
+   iProps := SDL_CreateProperties();
+   if aLoop then SDL_SetNumberProperty(iProps, 'SDL_mixer.play.loops', -1);
+diff --git a/src/vsdlio.pas b/src/vsdlio.pas
+index 953c172..7b32ae6 100644
+--- a/src/vsdlio.pas
++++ b/src/vsdlio.pas
+@@ -1,7 +1,7 @@
+ {$INCLUDE valkyrie.inc}
+ unit vsdlio;
+ interface
+-uses Classes, SysUtils, vutil, viotypes, vsdl3library, vioevent, viopadstate;
++uses Classes, SysUtils, vutil, viotypes, vsdl3library, vioevent, viopadstate{$IFDEF VITA}, vglframebuffer{$ENDIF};
+ 
+ type TSDLIOFlag  = ( SDLIO_OpenGL, SDLIO_FullScreen, SDLIO_Resizable,
+                      SDLIO_Gamepad, SDLIO_DesktopFullScreen );
+@@ -51,6 +51,9 @@ private
+   FOnResize   : TIOInterrupt;
+   FWindow     : PSDL_Window;
+   FGLContext  : SDL_GLContext;
++  {$IFDEF VITA}
++  FVirtualFB  : TGLFramebuffer;
++  {$ENDIF}
+   FLastMouseX : Integer;
+   FLastMouseY : Integer;
+ 
+@@ -91,9 +94,15 @@ end;
+ 
+ implementation
+ 
+-uses Math, vdebug, vgl3library,
++uses Math, vdebug, vgl3library, {$IFDEF VITA}vgltypes,{$ENDIF}
+      vsdl3imagelibrary{$IFDEF WINDOWS}, Windows{$ENDIF};
+ 
++{$IFDEF VITA}
++function vita_gl_init( w, h : LongInt ) : LongInt; cdecl; external;
++procedure vita_gl_swap; cdecl; external;
++procedure vita_gl_set_vsync( enable : LongInt ); cdecl; external;
++{$ENDIF}
++
+ function SDLSymToCode( Key : SDL_Keycode ) : Byte;
+ begin
+   Result := VKEY_NONE;
+@@ -452,9 +461,15 @@ end;
+ { TSDLIODriver }
+ 
+ class function TSDLIODriver.GetCurrentResolution ( out aResult : TIOPoint ) : Boolean;
++{$IFNDEF VITA}
+ var iCurrent      : PSDL_DisplayMode;
+     iDisplayIndex : SDL_DisplayID;
++{$ENDIF}
+ begin
++{$IFDEF VITA}
++  aResult.Init( 1280, 720 );
++  Exit( True );
++{$ELSE}
+ {$IFDEF WINDOWS}
+   SetDPIAwareness;
+ {$ENDIF}
+@@ -472,6 +487,7 @@ begin
+      Exit( False );
+   aResult.Init( iCurrent^.w, iCurrent^.h );
+   Exit( True );
++{$ENDIF}
+ end;
+ 
+ constructor TSDLIODriver.Create( aWidth, aHeight, aBPP : Word; aFlags : TSDLIOFlags );
+@@ -480,6 +496,9 @@ begin
+   ClearPadEventState;
+   FWindow    := nil;
+   FGLContext := nil;
++  {$IFDEF VITA}
++  FVirtualFB := nil;
++  {$ENDIF}
+   FGamePadSupport := SDLIO_Gamepad in aFlags;
+   FMouseSupport   := True;
+   FGamePadID      := 0;
+@@ -518,7 +537,14 @@ begin
+     Log( LOGINFO, 'OpenGL Vendor       : %s', [ glGetString(GL_VENDOR) ] );
+     Log( LOGINFO, 'OpenGL Renderer     : %s', [ glGetString(GL_RENDERER) ] );
+     Log( LOGINFO, 'OpenGL Version      : %s', [ glGetString(GL_VERSION) ] );
++    {$IFDEF VITA}
++    if glGetString(35724) <> nil then
++      Log( LOGINFO, 'OpenGL GLSL Version : %s', [ glGetString(35724) ] )
++    else
++      Log( LOGINFO, 'OpenGL GLSL Version : (none)' );
++    {$ELSE}
+     Log( LOGINFO, 'OpenGL GLSL Version : %s', [ glGetString(35724) ] );
++    {$ENDIF}
+   end;
+ 
+   // One SDL driver owns the process event filter. Registration may call it
+@@ -534,8 +560,13 @@ end;
+ 
+ function TSDLIODriver.ResetDesktopVideoMode( aWidth, aHeight, aBPP : Word;
+   aFlags : TSDLIOFlags ) : Boolean;
++{$IFNDEF VITA}
+ var iWindowedFlags : TSDLIOFlags;
++{$ENDIF}
+ begin
++{$IFDEF VITA}
++  Exit( ResetVideoMode( 1280, 720, aBPP, aFlags - [ SDLIO_DesktopFullScreen ] ) );
++{$ELSE}
+   if ( FWindow <> nil ) and FFScreen and
+      ( SDLIO_DesktopFullScreen in FFlags ) and
+      ( SDL_GetWindowFlags( FWindow ) and SDL_WINDOW_FULLSCREEN <> 0 ) then Exit( True );
+@@ -552,9 +583,11 @@ begin
+   FFlags := aFlags;
+   SDL_SetWindowPosition( FWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED );
+   Exit( True );
++{$ENDIF}
+ end;
+ 
+ function TSDLIODriver.ResetVideoMode ( aWidth, aHeight, aBPP : Word; aFlags : TSDLIOFlags ) : Boolean;
++{$IFNDEF VITA}
+ var iSDLFlags : DWord;
+     iDM       : PSDL_DisplayMode;
+ 
+@@ -563,7 +596,38 @@ var iFScreen : Boolean;
+     iClosest : SDL_DisplayMode;
+     iCurrent : SDL_DisplayID;
+     iWindowWidth, iWindowHeight : LongInt;
++{$ENDIF}
+ begin
++{$IFDEF VITA}
++  aWidth  := 1280;
++  aHeight := 720;
++
++  if FWindow <> nil then
++  begin
++    FSizeX := 1280;
++    FSizeY := 720;
++    FFlags := aFlags;
++    Exit( True );
++  end;
++
++  FFScreen := SDLIO_FullScreen in aFlags;
++  FOpenGL  := SDLIO_OpenGL in aFlags;
++  FSizeX   := 1280;
++  FSizeY   := 720;
++  FBPP     := aBPP;
++  FFlags   := aFlags;
++
++  Log('Checking mode %dx%d/%dbit...', [aWidth, aHeight, aBPP]);
++
++  FWindow := SDL_CreateWindow( 'Jupiter Hell Classic', 960, 544, 0 );
++  if FWindow = nil then Exit( False );
++
++  if FOpenGL then
++    if not SetupOpenGL then
++      Exit( False );
++
++  Exit( True );
++{$ELSE}
+   if SDLIO_DesktopFullScreen in aFlags then
+     Exit( ResetDesktopVideoMode( aWidth, aHeight, aBPP, aFlags ) );
+ 
+@@ -669,15 +733,31 @@ begin
+        Exit( False );
+ 
+   Exit( True );
++{$ENDIF}
+ end;
+ 
+ function TSDLIODriver.SetupOpenGL : Boolean;
+ begin
++{$IFDEF VITA}
++  if vita_gl_init( 960, 544 ) = 0 then
++    raise EIOException.Create('vitaGL init failed!');
++
++  LoadGL3;
++
++  FreeAndNil( FVirtualFB );
++  FVirtualFB := TGLFramebuffer.Create;
++  FVirtualFB.AddAttachment( RGBA8, True );
++  FVirtualFB.AddDepthBuffer;
++  FVirtualFB.Resize( 1280, 720 );
++  vglframebuffer.DefaultFramebufferID := FVirtualFB.FramebufferID;
++  FVirtualFB.Bind;
++{$ELSE}
+   FGLContext := SDL_GL_CreateContext( FWindow );
+   if FGLContext = nil then raise EIOException.Create('OpenGL context could not be created! SDL_Error: ' + SDL_GetError() );
+   SDL_GL_SetSwapInterval( 1 );
+ 
+   LoadGL3;
++{$ENDIF}
+ 
+   glClearColor( 0.0, 0.0, 0.0, 0.0 );
+   glClearDepth( 1.0 );
+@@ -773,6 +853,13 @@ procedure TSDLIODriver.PreUpdate;
+ begin
+   if FOpenGL then
+   begin
++    {$IFDEF VITA}
++    if FVirtualFB <> nil then
++    begin
++      glBindFramebuffer( GL_FRAMEBUFFER, FVirtualFB.FramebufferID );
++      glViewport( 0, 0, 1280, 720 );
++    end;
++    {$ENDIF}
+     glClearColor(0.0,0.0,0.0,1.0);
+     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT);
+   end;
+@@ -781,7 +868,20 @@ end;
+ procedure TSDLIODriver.PostUpdate;
+ begin
+   if FOpenGL then
+-     SDL_GL_SwapWindow( FWindow )
++  begin
++    {$IFDEF VITA}
++    if FVirtualFB <> nil then
++    begin
++      glBindFramebuffer( GL_READ_FRAMEBUFFER, FVirtualFB.FramebufferID );
++      glBindFramebuffer( GL_DRAW_FRAMEBUFFER, 0 );
++      glBlitFramebuffer( 0, 0, 1280, 720, 0, 0, 960, 544, GL_COLOR_BUFFER_BIT, GL_LINEAR );
++      glBindFramebuffer( GL_FRAMEBUFFER, FVirtualFB.FramebufferID );
++    end;
++    vita_gl_swap;
++    {$ELSE}
++    SDL_GL_SwapWindow( FWindow );
++    {$ENDIF}
++  end
+   else
+     Assert( False, 'Non-OpenGL IODriver not implemented!' );
+ //    SDL_Flip( SDL_GetVideoSurface() );
+@@ -793,31 +893,52 @@ begin
+     SDL_SetEventFilter( nil, nil );
+   ClearPadEventState;
+   if FGamePadHandle <> nil then SDL_CloseGamepad( FGamePadHandle );
++  {$IFDEF VITA}
++  vglframebuffer.DefaultFramebufferID := 0;
++  FreeAndNil( FVirtualFB );
++  {$ELSE}
+   if FGLContext <> nil then SDL_GL_DestroyContext( FGLContext );
++  {$ENDIF}
+   if FWindow <> nil then SDL_DestroyWindow( FWindow );
+   FreeAndNil( FDisplayModes );
+   inherited Destroy;
+ end;
+ 
+ function TSDLIODriver.RefreshWindowSize : Boolean;
++{$IFNDEF VITA}
+ var iWidth, iHeight : LongInt;
++{$ENDIF}
+ begin
++{$IFDEF VITA}
++  FSizeX := 1280;
++  FSizeY := 720;
++  Exit( True );
++{$ELSE}
+   Result := SDL_GetWindowSizeInPixels( FWindow, @iWidth, @iHeight );
+   if not Result then Exit;
+   Result := (iWidth > 0) and (iHeight > 0);
+   if not Result then Exit;
+   FSizeX := iWidth;
+   FSizeY := iHeight;
++{$ENDIF}
+ end;
+ 
+ function TSDLIODriver.SynchronizeWindow : Boolean;
+ begin
++{$IFDEF VITA}
++  Exit( True );
++{$ELSE}
+   Result := SDL_SyncWindow( FWindow );
++{$ENDIF}
+ end;
+ 
+ function TSDLIODriver.SetMinimumSize( const aSize : TIOPoint ) : Boolean;
+ begin
++{$IFDEF VITA}
++  Exit( True );
++{$ELSE}
+   Result := SDL_SetWindowMinimumSize( FWindow, aSize.X, aSize.Y );
++{$ENDIF}
+ end;
+ 
+ function TSDLIODriver.GetSizeX : DWord;
+@@ -922,17 +1043,27 @@ begin
+ end;
+ 
+ procedure TSDLIODriver.ScanDisplayModes;
+-var i, iCount   : Integer;
++var {$IFNDEF VITA}
++    i, iCount   : Integer;
+     iMode       : PSDL_DisplayMode;
+     iModes      : PPSDL_DisplayMode;
+-    iEntry      : TIODisplayMode;
+     iIdn, iLast : Integer;
+     iCD         : SDL_DisplayID;
++    {$ENDIF}
++    iEntry      : TIODisplayMode;
+ begin
+   if Assigned( FDisplayModes )
+     then FDisplayModes.Clear
+     else FDisplayModes := TIODisplayModeArray.Create;
+ 
++{$IFDEF VITA}
++  iEntry.Name    := '1280x720 (60r)';
++  iEntry.Width   := 1280;
++  iEntry.Height  := 720;
++  iEntry.Refresh := 60;
++  iEntry.Index   := 0;
++  FDisplayModes.Push(iEntry);
++{$ELSE}
+   iCD := SDL_GetPrimaryDisplay();
+   if iCD = 0 then
+     raise EIOException.Create('No primary display: ' + SDL_GetError());
+@@ -962,6 +1093,7 @@ begin
+   end;
+ 
+   SDL_free( iModes );
++{$ENDIF}
+ end;
+ 
+ function TSDLIODriver.SetDisplayMode( aIndex : Integer ) : Boolean;
+diff --git a/src/vspriteengine.pas b/src/vspriteengine.pas
+index ce27719..5619921 100644
+--- a/src/vspriteengine.pas
++++ b/src/vspriteengine.pas
+@@ -157,6 +157,194 @@ VGL_TRANSITION_MASKS       = 6;
+ VGL_TRANSITION_TINTS       = 7;
+ VGL_TRANSITION_EMISSIONS   = 11;
+ 
++{$IFDEF VITA}
++// Both material-selection paths use the same tint, light and emission rules.
++VSpriteShadingFunctions =
++'float4 shade_sprite(float2 uv, float4 light, float4 tint_color, float4 emission_color, out float emissive) {'+#10+
++'  emissive = tex2D(uemissive, uv).x;'+#10+
++'  float4 tint = float4(tex2D(ucosplay, uv).xyz, 0.0);'+#10+
++'  if (emissive > 0.0) tint *= emission_color; else tint *= float4(tint_color.xyz, 1.0);'+#10+
++'  float4 color = (tex2D(unormal, uv) + tint) * float4(max(light.xyz, float3(emissive, emissive, emissive)), light.w);'+#10+
++'  if (emissive > 0.0 && (light.x != light.y || light.y != light.z)) color *= light;'+#10+
++'  if (color.w < 0.1) discard;'+#10+
++'  return color;'+#10+
++'}'+#10;
++
++VSpriteVertexShader : Ansistring =
++'uniform float4x4 utransform;'+#10+
++'uniform float3 uposition;'+#10+
++'void main('+#10+
++'  float3 position,'+#10+
++'  float2 texcoord,'+#10+
++'  float4 color,'+#10+
++'  float4 cos_color,'+#10+
++'  float4 glow_color,'+#10+
++'  float4 emissive_color,'+#10+
++'  float2 out otexcoord       : TEXCOORD0,'+#10+
++'  float4 out ocolor          : TEXCOORD1,'+#10+
++'  float4 out ocos_color      : TEXCOORD2,'+#10+
++'  float4 out oglow_color     : TEXCOORD3,'+#10+
++'  float4 out oemissive_color : TEXCOORD4,'+#10+
++'  float4 out gl_Position     : POSITION'+#10+
++') {'+#10+
++'  ocolor          = color;'+#10+
++'  ocos_color      = cos_color;'+#10+
++'  oglow_color     = glow_color;'+#10+
++'  oemissive_color = emissive_color;'+#10+
++'  otexcoord       = texcoord;'+#10+
++'  gl_Position     = mul(float4(uposition + position, 1.0), utransform);'+#10+
++'}'+#10;
++
++VSpriteFragmentShader : Ansistring =
++'uniform sampler2D unormal   : TEXUNIT0;'+#10+
++'uniform sampler2D ucosplay  : TEXUNIT1;'+#10+
++'uniform sampler2D uemissive : TEXUNIT2;'+#10+
++'uniform sampler2D uoutline  : TEXUNIT3;'+#10+
++VSpriteShadingFunctions+
++'float4 main('+#10+
++'  float2 otexcoord       : TEXCOORD0,'+#10+
++'  float4 ocolor          : TEXCOORD1,'+#10+
++'  float4 ocos_color      : TEXCOORD2,'+#10+
++'  float4 oglow_color     : TEXCOORD3,'+#10+
++'  float4 oemissive_color : TEXCOORD4'+#10+
++') : COLOR {'+#10+
++'  float emissive;'+#10+
++'  float4 out_color = shade_sprite(otexcoord, ocolor, ocos_color, oemissive_color, emissive);'+#10+
++'  float outline    = tex2D(uoutline, otexcoord).x;'+#10+
++'  if ( oglow_color.w > 0.0 && outline > 0.0 && emissive == 0.0 ) {'+#10+
++'    if ( oglow_color.w < 0.2 ) out_color.xyz = oglow_color.xyz * outline;'+#10+
++'  }'+#10+
++'  return out_color;'+#10+
++'}'+#10;
++
++VSpriteTransitionVertexShader : Ansistring =
++'uniform float4x4 utransform;'+#10+
++'uniform float3 uposition;'+#10+
++'void main('+#10+
++'  float3 position,'+#10+
++'  float2 source_position,'+#10+
++'  float4 color,'+#10+
++'  float4 pivot_width,'+#10+
++'  float4 origins01,'+#10+
++'  float4 origins23,'+#10+
++'  float4 masks,'+#10+
++'  float4 color0,'+#10+
++'  float4 color1,'+#10+
++'  float4 color2,'+#10+
++'  float4 color3,'+#10+
++'  float4 emissive0,'+#10+
++'  float4 emissive1,'+#10+
++'  float4 emissive2,'+#10+
++'  float4 emissive3,'+#10+
++'  float4 out v_src_pivot   : TEXCOORD0,'+#10+
++'  float4 out v_origins01   : TEXCOORD1,'+#10+
++'  float4 out v_origins23   : TEXCOORD2,'+#10+
++'  float4 out v_width_masks : TEXCOORD3,'+#10+
++'  float4 out v_c0_c1r      : TEXCOORD4,'+#10+
++'  float4 out v_c1gb_c2rg   : TEXCOORD5,'+#10+
++'  float4 out v_c2b_c3      : TEXCOORD6,'+#10+
++'  float4 out v_e0          : TEXCOORD7,'+#10+
++'  float4 out v_e1          : TEXCOORD8,'+#10+
++'  float4 out v_e2          : TEXCOORD9,'+#10+
++'  float4 out v_color       : COLOR0,'+#10+
++'  float4 out v_e3          : COLOR1,'+#10+
++'  float4 out gl_Position   : POSITION'+#10+
++') {'+#10+
++'  v_src_pivot   = float4(source_position.xy, pivot_width.xy);'+#10+
++'  v_origins01   = origins01;'+#10+
++'  v_origins23   = origins23;'+#10+
++'  v_width_masks = float4(pivot_width.z, masks.x + masks.y * 16.0 + masks.z * 256.0 + masks.w * 4096.0, 0.0, 0.0);'+#10+
++'  v_c0_c1r      = float4(color0.rgb, color1.r);'+#10+
++'  v_c1gb_c2rg   = float4(color1.gb, color2.rg);'+#10+
++'  v_c2b_c3      = float4(color2.b, color3.rgb);'+#10+
++'  v_e0          = emissive0;'+#10+
++'  v_e1          = emissive1;'+#10+
++'  v_e2          = emissive2;'+#10+
++'  v_color       = color;'+#10+
++'  v_e3          = emissive3;'+#10+
++'  gl_Position   = mul(float4(uposition + position, 1.0), utransform);'+#10+
++'}'+#10;
++
++VSpriteTransitionFragmentShader : Ansistring =
++'uniform sampler2D unormal   : TEXUNIT0;'+#10+
++'uniform sampler2D ucosplay  : TEXUNIT1;'+#10+
++'uniform sampler2D uemissive : TEXUNIT2;'+#10+
++'uniform float2 utile_size;'+#10+
++'uniform float2 utex_unit;'+#10+
++VSpriteShadingFunctions+
++'float mask_weight(float m, float4 corners) {'+#10+
++'  float m1 = floor(m * 0.5);'+#10+
++'  float b0 = m - m1 * 2.0;'+#10+
++'  float m2 = floor(m1 * 0.5);'+#10+
++'  float b1 = m1 - m2 * 2.0;'+#10+
++'  float b3 = floor(m2 * 0.5);'+#10+
++'  float b2 = m2 - b3 * 2.0;'+#10+
++'  return dot(float4(b0, b1, b2, b3), corners);'+#10+
++'}'+#10+
++'float4 main('+#10+
++'  float4 v_src_pivot   : TEXCOORD0,'+#10+
++'  float4 v_origins01   : TEXCOORD1,'+#10+
++'  float4 v_origins23   : TEXCOORD2,'+#10+
++'  float4 v_width_masks : TEXCOORD3,'+#10+
++'  float4 v_c0_c1r      : TEXCOORD4,'+#10+
++'  float4 v_c1gb_c2rg   : TEXCOORD5,'+#10+
++'  float4 v_c2b_c3      : TEXCOORD6,'+#10+
++'  float4 v_e0          : TEXCOORD7,'+#10+
++'  float4 v_e1          : TEXCOORD8,'+#10+
++'  float4 v_e2          : TEXCOORD9,'+#10+
++'  float4 v_color       : COLOR0,'+#10+
++'  float4 v_e3          : COLOR1'+#10+
++') : COLOR {'+#10+
++'  const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};'+#10+
++'  float2 pixel = floor(v_src_pivot.xy);'+#10+
++'  float2 fraction = saturate(0.5 + (pixel + 0.5 - v_src_pivot.zw) / (2.0 * v_width_masks.x));'+#10+
++'  float4 corners = float4((1.0 - fraction.x) * (1.0 - fraction.y), fraction.x * (1.0 - fraction.y),'+#10+
++'                          (1.0 - fraction.x) * fraction.y, fraction.x * fraction.y);'+#10+
++'  float pm = floor(v_width_masks.y + 0.5);'+#10+
++'  float q1 = floor(pm * 0.0625);'+#10+
++'  float m0 = pm - q1 * 16.0;'+#10+
++'  float q2 = floor(q1 * 0.0625);'+#10+
++'  float m1 = q1 - q2 * 16.0;'+#10+
++'  float q3 = floor(q2 * 0.0625);'+#10+
++'  float m2 = q2 - q3 * 16.0;'+#10+
++'  float m3 = q3;'+#10+
++'  float w0 = mask_weight(m0, corners);'+#10+
++'  float w1 = mask_weight(m1, corners);'+#10+
++'  float w2 = mask_weight(m2, corners);'+#10+
++'  float w3 = mask_weight(m3, corners);'+#10+
++'  float total = w0 + w1 + w2 + w3;'+#10+
++'  float2 bcoord = pixel - floor(pixel * 0.25) * 4.0;'+#10+
++'  int bidx = int(bcoord.y * 4.0 + bcoord.x + 0.5);'+#10+
++'  float threshold = (bayer[bidx] + 0.5) / 16.0 * total;'+#10+
++'  float2 sel_origin;'+#10+
++'  float4 sel_color;'+#10+
++'  float4 sel_emissive;'+#10+
++'  if (threshold < w0) {'+#10+
++'    sel_origin   = v_origins01.xy;'+#10+
++'    sel_color    = float4(v_c0_c1r.xyz, 1.0);'+#10+
++'    sel_emissive = v_e0;'+#10+
++'  } else if (threshold < w0 + w1) {'+#10+
++'    sel_origin   = v_origins01.zw;'+#10+
++'    sel_color    = float4(v_c0_c1r.w, v_c1gb_c2rg.xy, 1.0);'+#10+
++'    sel_emissive = v_e1;'+#10+
++'  } else if (threshold < w0 + w1 + w2) {'+#10+
++'    sel_origin   = v_origins23.xy;'+#10+
++'    sel_color    = float4(v_c1gb_c2rg.zw, v_c2b_c3.x, 1.0);'+#10+
++'    sel_emissive = v_e2;'+#10+
++'  } else if (threshold < w0 + w1 + w2 + w3) {'+#10+
++'    sel_origin   = v_origins23.zw;'+#10+
++'    sel_color    = float4(v_c2b_c3.yzw, 1.0);'+#10+
++'    sel_emissive = v_e3;'+#10+
++'  } else {'+#10+
++'    sel_origin   = v_origins01.xy;'+#10+
++'    sel_color    = float4(v_c0_c1r.xyz, 1.0);'+#10+
++'    sel_emissive = v_e0;'+#10+
++'  }'+#10+
++'  float2 uv = sel_origin + frac(v_src_pivot.xy / utile_size) * utex_unit;'+#10+
++'  float emissive;'+#10+
++'  return shade_sprite(uv, v_color, sel_color, sel_emissive, emissive);'+#10+
++'}'+#10;
++{$ELSE}
+ // Both material-selection paths use the same tint, light and emission rules.
+ VSpriteShadingFunctions =
+ 'vec4 shade_sprite(vec2 uv, vec4 light, vec4 tint_color, vec4 emission_color, out float emissive) {'+#10+
+@@ -304,6 +492,7 @@ VSpriteShadingFunctions+
+ '  frag_color = color;'+#10+
+ '  emissive_color = sprite_emission(color, emissive, oemissions[selected].w);'+#10+
+ '}'+#10;
++{$ENDIF}
+ {$POP}
+ 
+ { TSpriteTransitionMaterial }
+@@ -665,8 +854,12 @@ begin
+   glActiveTexture( GL_TEXTURE0 );
+ 
+   glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
++  {$IFDEF VITA}
++  glEnable( GL_BLEND );
++  {$ELSE}
+   glEnablei( GL_BLEND, 0 );
+   glDisablei( GL_BLEND, 1 );
++  {$ENDIF}
+ 
+   if (not aData.FData.Empty) or ((aData.FTransitions <> nil) and (not aData.FTransitions.Empty)) then
+   begin
+@@ -738,8 +931,36 @@ begin
+   FCurrentTexture    := 0;
+   FLayersDirty       := True;
+ 
++  {$IFDEF VITA}
++  FProgram := TGLProgram.Create( VSpriteVertexShader, VSpriteFragmentShader, [
++    GLAttribBind( VGL_POSITION_LOCATION, 'position' ),
++    GLAttribBind( VGL_TEXCOORD_LOCATION, 'texcoord' ),
++    GLAttribBind( VGL_COLOR_LOCATION,    'color' ),
++    GLAttribBind( VGL_COLOR2_LOCATION,   'cos_color' ),
++    GLAttribBind( VGL_COLOR3_LOCATION,   'glow_color' ),
++    GLAttribBind( VGL_COLOR4_LOCATION,   'emissive_color' )
++  ] );
++  FTransitionProgram := TGLProgram.Create( VSpriteTransitionVertexShader, VSpriteTransitionFragmentShader, [
++    GLAttribBind( VGL_POSITION_LOCATION,       'position' ),
++    GLAttribBind( VGL_TEXCOORD_LOCATION,       'source_position' ),
++    GLAttribBind( VGL_TRANSITION_LIGHT,        'color' ),
++    GLAttribBind( VGL_TRANSITION_PIVOT_WIDTH,  'pivot_width' ),
++    GLAttribBind( VGL_TRANSITION_ORIGINS01,    'origins01' ),
++    GLAttribBind( VGL_TRANSITION_ORIGINS23,    'origins23' ),
++    GLAttribBind( VGL_TRANSITION_MASKS,        'masks' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 0,    'color0' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 1,    'color1' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 2,    'color2' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 3,    'color3' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 0, 'emissive0' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 1, 'emissive1' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 2, 'emissive2' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 3, 'emissive3' )
++  ] );
++  {$ELSE}
+   FProgram := TGLProgram.Create( VSpriteVertexShader, VSpriteFragmentShader );
+   FTransitionProgram := TGLProgram.Create( VSpriteTransitionVertexShader, VSpriteTransitionFragmentShader );
++  {$ENDIF}
+   FSpriteUniforms.Transform := FProgram.GetUniformLocation( 'utransform' );
+   FSpriteUniforms.Position := FProgram.GetUniformLocation( 'uposition' );
+   FTransitionUniforms.Transform := FTransitionProgram.GetUniformLocation( 'utransform' );
+@@ -822,6 +1043,11 @@ begin
+ end;
+ 
+ procedure TSpriteEngine.WarmUp( const aTargets : array of TGLFramebuffer );
++{$IFDEF VITA}
++begin
++  Exit;
++end;
++{$ELSE}
+ var iProjection      : TMatrix44;
+     iPosition        : TVec2i;
+     iData            : TSpriteDataSet;
+@@ -931,6 +1157,7 @@ begin
+     glDepthMask( iDepthMask );
+   end;
+ end;
++{$ENDIF}
+ 
+ procedure TSpriteEngine.SetScale( aScale : Byte );
+ begin
+diff --git a/src/vtextures.pas b/src/vtextures.pas
+index c7232d1..0329047 100644
+--- a/src/vtextures.pas
++++ b/src/vtextures.pas
+@@ -75,7 +75,13 @@ end;
+ 
+ procedure TTexture.Upload;
+ var iGLBlend   : GLInt;
++    {$IFDEF VITA}
++    iW, iH     : DWord;
++    {$ENDIF}
+ begin
++  {$IFDEF VITA}
++  if (FImage = nil) or (FImage.Data = nil) then Exit;
++  {$ENDIF}
+   glGenTextures( 1, @FGLID );
+ 
+   if FBlend
+@@ -84,6 +90,20 @@ begin
+ 
+   if FIs3d then
+   begin
++    {$IFDEF VITA}
++    iW := FImage.RawX;
++    iH := FImage.RawY;
++    if iW = 0 then iW := FImage.SizeX;
++    if iH = 0 then iH := FImage.SizeY;
++    glBindTexture( GL_TEXTURE_2D, FGLID );
++    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
++    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
++    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
++    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
++    glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8,
++      iW, iH, 0, GL_RGBA, GL_UNSIGNED_BYTE, FImage.Data );
++    glBindTexture( GL_TEXTURE_2D, 0 );
++    {$ELSE}
+     glBindTexture( GL_TEXTURE_3D, FGLID );
+     glTexParameteri( GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, iGLBlend );
+     glTexParameteri( GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, iGLBlend );
+@@ -94,16 +114,27 @@ begin
+       FImage.SizeX div FImage.SizeY, FImage.SizeY, FImage.SizeY, 0,
+       GL_RGBA, GL_UNSIGNED_BYTE, FImage.Data );
+     glBindTexture( GL_TEXTURE_3D, 0 );
++    {$ENDIF}
+   end
+   else
+   begin
+     glBindTexture( GL_TEXTURE_2D, FGLID );
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, iGLBlend );
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, iGLBlend );
++    {$IFDEF VITA}
++    if ((FImage.SizeX and (FImage.SizeX - 1)) <> 0) or ((FImage.SizeY and (FImage.SizeY - 1)) <> 0) then
++    begin
++      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
++      glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
++    end;
++    {$ENDIF}
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8,
+       FImage.SizeX, FImage.SizeY, 0, GL_RGBA, GL_UNSIGNED_BYTE, FImage.Data );
+     glBindTexture( GL_TEXTURE_2D, 0 );
+   end;
++  {$IFDEF VITA}
++  FImage.ReleaseData;
++  {$ENDIF}
+ end;
+ 
+ destructor TTexture.Destroy;

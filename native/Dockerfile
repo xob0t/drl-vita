@@ -1,0 +1,2 @@
+FROM ubuntu:26.04
+RUN sed -i "s,http://archive.ubuntu.com,http://de.archive.ubuntu.com,g; s,http://security.ubuntu.com,http://de.archive.ubuntu.com,g" /etc/apt/sources.list.d/ubuntu.sources && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fpc liblua5.1-0-dev lua5.1 libsdl3-0 libsdl3-image0 libncurses6 ca-certificates file gcc libc6-dev xvfb xdotool x11-apps imagemagick mesa-utils gdb procps libgl1-mesa-dri libgl1 libglx-mesa0 && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,538 @@
+diff --git a/compiler/aggas.pas b/compiler/aggas.pas
+index a4a1a00b..6e9669e9 100644
+--- a/compiler/aggas.pas
++++ b/compiler/aggas.pas
+@@ -902,7 +902,7 @@ implementation
+                            else
+                              writer.AsmWriteln(Tai_datablock(hp).sym.name);
+                          end;
+-                       if ((target_info.system <> system_arm_linux) and (target_info.system <> system_arm_android)) then
++                       if ((target_info.system <> system_arm_linux) and (target_info.system <> system_arm_android) and (target_info.system <> system_arm_embedded)) then
+                          sepChar := '@'
+                        else
+                          sepChar := '%';
+@@ -1254,7 +1254,7 @@ implementation
+                  end
+                else
+                  begin
+-                   if ((target_info.system <> system_arm_linux) and (target_info.system <> system_arm_android)) then
++                   if ((target_info.system <> system_arm_linux) and (target_info.system <> system_arm_android) and (target_info.system <> system_arm_embedded)) then
+                      sepChar := '@'
+                    else
+                      sepChar := '#';
+diff --git a/compiler/systems/i_embed.pas b/compiler/systems/i_embed.pas
+index 46b56033..3d76a200 100644
+--- a/compiler/systems/i_embed.pas
++++ b/compiler/systems/i_embed.pas
+@@ -40,7 +40,7 @@
+             system       : system_arm_embedded;
+             name         : 'Embedded';
+             shortname    : 'embedded';
+-            flags        : [tf_needs_symbol_size,tf_files_case_sensitive,tf_requires_proper_alignment,
++            flags        : [tf_needs_symbol_size,tf_needs_symbol_type,tf_files_case_sensitive,tf_requires_proper_alignment,
+                             tf_smartlink_sections];
+             cpu          : cpu_arm;
+             unit_env     : '';
+@@ -83,20 +83,20 @@
+                 loopalign       : 4;
+                 jumpalign       : 0;
+                 constalignmin   : 0;
+-                constalignmax   : 4;
++                constalignmax   : 8;
+                 varalignmin     : 0;
+-                varalignmax     : 4;
++                varalignmax     : 8;
+                 localalignmin   : 4;
+-                localalignmax   : 4;
++                localalignmax   : 8;
+                 recordalignmin  : 0;
+-                recordalignmax  : 4;
+-                maxCrecordalign : 4
++                recordalignmax  : 8;
++                maxCrecordalign : 8
+               );
+             first_parm_offset : 8;
+             stacksize    : 262144;
+-            stackalign   : 4;
++            stackalign   : 8;
+             abi : abi_default;
+-            llvmdatalayout : 'e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-v128:64:128-a0:0:64-n32-S32';
++            llvmdatalayout : 'e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-v128:64:128-a0:0:64-n32-S64';
+           );
+ 
+        system_avr_embedded_info : tsysteminfo =
+diff --git a/rtl/embedded/sysdir.inc b/rtl/embedded/sysdir.inc
+index e4f62b37..8fab8572 100644
+--- a/rtl/embedded/sysdir.inc
++++ b/rtl/embedded/sysdir.inc
+@@ -22,22 +22,34 @@
+ {$if defined(FPC_HAS_FEATURE_ANSISTRINGS)}
+ procedure do_mkdir(const s: rawbytestring);
+ begin
+-  InOutRes:=3;
++  if assigned (@rtl_do_mkdir) then
++    rtl_do_mkdir(pchar(s))
++  else
++    InOutRes:=3;
+ end;
+ 
+ procedure do_rmdir(const s: rawbytestring);
+ begin
+-  InOutRes:=3;
++  if assigned (@rtl_do_rmdir) then
++    rtl_do_rmdir(pchar(s))
++  else
++    InOutRes:=3;
+ end;
+ 
+ procedure do_chdir(const s: rawbytestring);
+ begin
+-  InOutRes:=3;
++  if assigned (@rtl_do_chdir) then
++    rtl_do_chdir(pchar(s))
++  else
++    InOutRes:=3;
+ end;
+ 
+ procedure do_GetDir (DriveNr: byte; var Dir: RawByteString);
+ begin
+-  InOutRes:=3;
++  if assigned (@rtl_do_getdir) then
++    rtl_do_getdir(Dir)
++  else
++    InOutRes:=3;
+ end;
+ 
+ {$else FPC_HAS_FEATURE_ANSISTRINGS}
+diff --git a/rtl/embedded/sysfile.inc b/rtl/embedded/sysfile.inc
+index 59995f5d..1b9800a2 100644
+--- a/rtl/embedded/sysfile.inc
++++ b/rtl/embedded/sysfile.inc
+@@ -24,6 +24,8 @@
+ { close a file from the handle value }
+ procedure do_close(handle : longint);
+ begin
++  if assigned (@rtl_do_close) then
++    rtl_do_close(handle);
+ end;
+ 
+ 
+diff --git a/rtl/embedded/system.pp b/rtl/embedded/system.pp
+index 23fe25ec..50bda4d9 100644
+--- a/rtl/embedded/system.pp
++++ b/rtl/embedded/system.pp
+@@ -109,6 +109,11 @@
+   trtl_do_truncate = procedure (handle, pos: longint);
+   trtl_do_open = procedure (var f;p:pchar;flags:longint);
+   trtl_do_isdevice = function (handle: longint): boolean;
++  { fpc-vita: directory hooks; they set InOutRes on failure }
++  trtl_do_dirop = procedure (p : pchar);
++{$ifdef FPC_HAS_FEATURE_ANSISTRINGS}
++  trtl_do_getdir = procedure (var dir : rawbytestring);
++{$endif FPC_HAS_FEATURE_ANSISTRINGS}
+ 
+ var
+   rtl_do_close : trtl_do_close = nil;
+@@ -123,6 +128,12 @@
+   rtl_do_truncate : trtl_do_truncate = nil;
+   rtl_do_open : trtl_do_open = nil;
+   rtl_do_isdevice : trtl_do_isdevice = nil;
++  rtl_do_mkdir : trtl_do_dirop = nil;
++  rtl_do_rmdir : trtl_do_dirop = nil;
++  rtl_do_chdir : trtl_do_dirop = nil;
++{$ifdef FPC_HAS_FEATURE_ANSISTRINGS}
++  rtl_do_getdir : trtl_do_getdir = nil;
++{$endif FPC_HAS_FEATURE_ANSISTRINGS}
+ 
+ {$ifdef FPC_HAS_FEATURE_COMMANDARGS}
+ var
+diff --git a/rtl/embedded/sysutils.pp b/rtl/embedded/sysutils.pp
+index 862ee5b2..9c46f2be 100644
+--- a/rtl/embedded/sysutils.pp
++++ b/rtl/embedded/sysutils.pp
+@@ -22,6 +22,7 @@ interface
+ 
+ {$DEFINE HAS_SLEEP}
+ {$DEFINE HAS_OSERROR}
++{$DEFINE HAS_GETTICKCOUNT64}
+ {$modeswitch typehelpers}
+ {$modeswitch advancedrecords}
+ 
+@@ -36,6 +37,51 @@ interface
+   var
+     SleepHandler: procedure(ms: cardinal) = nil;
+ 
++  { fpc-vita: OS hooks. The embedded target has no OS, so every file, time and
++    environment function below forwards to these; a board/OS support unit fills
++    them in (all nil = the old stub behaviour). Timestamps are DOS-packed local
++    date/time, as for every non-unix target (FileDateToDateTime). }
++  type
++    TEmbeddedFindData = record
++      Name : RawByteString;
++      Time : Int64;
++      Size : Int64;
++      Attr : Longint;
++    end;
++
++    TSysUtilsHooks = record
++      FileOpen       : function(const FileName: RawByteString; Mode: Integer): THandle;
++      FileCreate     : function(const FileName: RawByteString; ShareMode, Rights: Integer): THandle;
++      FileRead       : function(Handle: THandle; out Buffer; Count: Longint): Longint;
++      FileWrite      : function(Handle: THandle; const Buffer; Count: Longint): Longint;
++      FileSeek       : function(Handle: THandle; FOffset: Int64; Origin: Longint): Int64;
++      FileClose      : procedure(Handle: THandle);
++      FileTruncate   : function(Handle: THandle; Size: Int64): Boolean;
++      FileGetDate    : function(Handle: THandle): TOSTimestamp;
++      FileSetDate    : function(Handle: THandle; Age: TOSTimestamp): Longint;
++      DeleteFile     : function(const FileName: RawByteString): Boolean;
++      RenameFile     : function(const OldName, NewName: RawByteString): Boolean;
++      FileAge        : function(const FileName: RawByteString): TOSTimestamp;
++      { -1 if the path does not exist, else fa* flags (faDirectory for dirs) }
++      FileGetAttr    : function(const FileName: RawByteString): Longint;
++      FileSetAttr    : function(const FileName: RawByteString; Attr: Longint): Longint;
++      { Path may hold * and ? in its last component. Return 0 and the first
++        entry, or non-zero. The generic code filters by attributes. }
++      FindFirst      : function(const Path: RawByteString; out Handle: THandle; out Data: TEmbeddedFindData): Longint;
++      FindNext       : function(Handle: THandle; out Data: TEmbeddedFindData): Longint;
++      FindClose      : procedure(Handle: THandle);
++      DiskFree       : function(Drive: Byte): Int64;
++      DiskSize       : function(Drive: Byte): Int64;
++      GetLocalTime   : procedure(var SystemTime: TSystemTime);
++      GetTickCount64 : function: QWord;
++      GetLastOSError : function: Integer;
++      SysErrorMessage: function(ErrorCode: Integer): String;
++      GetEnvironmentVariable: function(const EnvVar: String): String;
++    end;
++
++  var
++    SysUtilsHooks: TSysUtilsHooks;
++
+ implementation
+ 
+ uses
+@@ -49,88 +95,123 @@ implementation
+ ****************************************************************************}
+ function FileOpen(const FileName: RawByteString; Mode: Integer): THandle;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileOpen) then
++    result := SysUtilsHooks.FileOpen(FileName, Mode)
++  else
++    result := -1;
+ end;
+ 
+ function FileGetDate(Handle: THandle) : TOSTimestamp;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileGetDate) then
++    result := SysUtilsHooks.FileGetDate(Handle)
++  else
++    result := -1;
+ end;
+ 
+ 
+ function FileSetDate(Handle: THandle; Age: TOSTimestamp) : Longint;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileSetDate) then
++    result := SysUtilsHooks.FileSetDate(Handle, Age)
++  else
++    result := -1;
+ end;
+ 
+ 
+-function FileCreate(const FileName: RawByteString) : THandle;
++function FileCreate(const FileName: RawByteString; ShareMode: integer; rights : integer): THandle;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileCreate) then
++    result := SysUtilsHooks.FileCreate(FileName, ShareMode, rights)
++  else
++    result := -1;
+ end;
+ 
+ 
+-function FileCreate(const FileName: RawByteString; Rights: integer): THandle;
++function FileCreate(const FileName: RawByteString) : THandle;
+ begin
+-  result := -1;
++  result := FileCreate(FileName, fmShareExclusive, 438); { 0666 }
+ end;
+ 
+ 
+-function FileCreate(const FileName: RawByteString; ShareMode: integer; rights : integer): THandle;
++function FileCreate(const FileName: RawByteString; Rights: integer): THandle;
+ begin
+-  result := -1;
++  result := FileCreate(FileName, fmShareExclusive, Rights);
+ end;
+ 
+ 
+ function FileRead(Handle: THandle; Out Buffer; Count: LongInt): LongInt;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileRead) then
++    result := SysUtilsHooks.FileRead(Handle, Buffer, Count)
++  else
++    result := -1;
+ end;
+ 
+ 
+ function FileWrite(Handle: THandle; const Buffer; Count: LongInt): LongInt;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileWrite) then
++    result := SysUtilsHooks.FileWrite(Handle, Buffer, Count)
++  else
++    result := -1;
+ end;
+ 
+ 
+-function FileSeek(Handle: THandle; FOffset, Origin: LongInt) : LongInt;
++function FileSeek(Handle: THandle; FOffset: Int64; Origin: Longint): Int64;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileSeek) then
++    result := SysUtilsHooks.FileSeek(Handle, FOffset, Origin)
++  else
++    result := -1;
+ end;
+ 
+-function FileSeek(Handle: THandle; FOffset: Int64; Origin: Longint): Int64;
++function FileSeek(Handle: THandle; FOffset, Origin: LongInt) : LongInt;
+ begin
+-  result := -1;
++  result := LongInt(FileSeek(Handle, Int64(FOffset), Origin));
+ end;
+ 
+ 
+ procedure FileClose(Handle: THandle);
+ begin
++  if assigned(SysUtilsHooks.FileClose) then
++    SysUtilsHooks.FileClose(Handle);
+ end;
+ 
+ 
+ function FileTruncate(Handle: THandle; Size: Int64): Boolean;
+ begin
+-  result := false;
++  if assigned(SysUtilsHooks.FileTruncate) then
++    result := SysUtilsHooks.FileTruncate(Handle, Size)
++  else
++    result := false;
+ end;
+ 
+ 
+ function DeleteFile(const FileName: RawByteString) : Boolean;
+ begin
+-  result := false;
++  if assigned(SysUtilsHooks.DeleteFile) then
++    result := SysUtilsHooks.DeleteFile(FileName)
++  else
++    result := false;
+ end;
+ 
+ 
+ function RenameFile(const OldName, NewName: RawByteString): Boolean;
+ begin
+-  result := false;
++  if assigned(SysUtilsHooks.RenameFile) then
++    result := SysUtilsHooks.RenameFile(OldName, NewName)
++  else
++    result := false;
+ end;
+ 
+ 
+ Function FileAge (Const FileName : RawByteString): TOSTimestamp;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileAge) then
++    result := SysUtilsHooks.FileAge(FileName)
++  else
++    result := -1;
+ end;
+ 
+ 
+@@ -140,38 +221,85 @@ function FileGetSymLinkTarget(const FileName: RawByteString; out SymLinkRec: TRa
+ end;
+ 
+ 
+-Function FileExists (Const FileName : RawByteString; FollowLink : Boolean) : Boolean;
+-Begin
+-  result := false;
++Function FileGetAttr (Const FileName : RawByteString) : Longint;
++begin
++  if assigned(SysUtilsHooks.FileGetAttr) then
++    result := SysUtilsHooks.FileGetAttr(FileName)
++  else
++    result := -1;
+ end;
+ 
+ 
+-Function InternalFindFirst (Const Path : RawByteString; Attr : Longint; out Rslt : TAbstractSearchRec; var Name: RawByteString) : Longint;
++Function FileSetAttr (Const Filename : RawByteString; Attr: longint) : Longint;
+ begin
+-  result := -1;
++  if assigned(SysUtilsHooks.FileSetAttr) then
++    result := SysUtilsHooks.FileSetAttr(Filename, Attr)
++  else
++    result := -1;
+ end;
+ 
+ 
+-Function InternalFindNext (var Rslt : TAbstractSearchRec; var Name : RawByteString) : Longint;
+-begin
+-  result := -1;
++Function FileExists (Const FileName : RawByteString; FollowLink : Boolean) : Boolean;
++var
++  a: Longint;
++Begin
++  a := FileGetAttr(FileName);
++  result := (a <> -1) and ((a and faDirectory) = 0);
+ end;
+ 
+ 
+-Procedure InternalFindClose(var Handle: THandle);
++Function InternalFindFirst (Const Path : RawByteString; Attr : Longint; out Rslt : TAbstractSearchRec; var Name: RawByteString) : Longint;
++var
++  d: TEmbeddedFindData;
++  h: THandle;
+ begin
++  result := -1;
++  Rslt.FindHandle := THandle(-1);
++  Rslt.ExcludeAttr := (not Attr) and (faHidden or faSysFile or faVolumeID or faDirectory);
++  if not assigned(SysUtilsHooks.FindFirst) then
++    exit;
++  if SysUtilsHooks.FindFirst(Path, h, d) <> 0 then
++    exit;
++  repeat
++    if (d.Attr and Rslt.ExcludeAttr) = 0 then
++    begin
++      Rslt.FindHandle := h;
++      Rslt.Time := d.Time;
++      Rslt.Size := d.Size;
++      Rslt.Attr := d.Attr;
++      Name := d.Name;
++      exit(0);
++    end;
++  until SysUtilsHooks.FindNext(h, d) <> 0;
++  if assigned(SysUtilsHooks.FindClose) then
++    SysUtilsHooks.FindClose(h);
+ end;
+ 
+ 
+-Function FileGetAttr (Const FileName : RawByteString) : Longint;
++Function InternalFindNext (var Rslt : TAbstractSearchRec; var Name : RawByteString) : Longint;
++var
++  d: TEmbeddedFindData;
+ begin
+   result := -1;
++  if (Rslt.FindHandle = THandle(-1)) or not assigned(SysUtilsHooks.FindNext) then
++    exit;
++  while SysUtilsHooks.FindNext(Rslt.FindHandle, d) = 0 do
++    if (d.Attr and Rslt.ExcludeAttr) = 0 then
++    begin
++      Rslt.Time := d.Time;
++      Rslt.Size := d.Size;
++      Rslt.Attr := d.Attr;
++      Name := d.Name;
++      exit(0);
++    end;
+ end;
+ 
+ 
+-Function FileSetAttr (Const Filename : RawByteString; Attr: longint) : Longint;
++Procedure InternalFindClose(var Handle: THandle);
+ begin
+-  result := -1;
++  if (Handle <> THandle(-1)) and assigned(SysUtilsHooks.FindClose) then
++    SysUtilsHooks.FindClose(Handle);
++  Handle := THandle(-1);
+ end;
+ 
+ 
+@@ -186,19 +314,28 @@ function FileGetSymLinkTarget(const FileName: RawByteString; out SymLinkRec: TRa
+ 
+ Function DiskFree(Drive: Byte): int64;
+ Begin
+-  result := -1;
++  if assigned(SysUtilsHooks.DiskFree) then
++    result := SysUtilsHooks.DiskFree(Drive)
++  else
++    result := -1;
+ End;
+ 
+ 
+ Function DiskSize(Drive: Byte): int64;
+ Begin
+-  result := -1;
++  if assigned(SysUtilsHooks.DiskSize) then
++    result := SysUtilsHooks.DiskSize(Drive)
++  else
++    result := -1;
+ End;
+ 
+ 
+ function DirectoryExists(const Directory: RawByteString; FollowLink : Boolean): Boolean;
++var
++  a: Longint;
+ begin
+-  result := false;
++  a := FileGetAttr(Directory);
++  result := (a <> -1) and ((a and faDirectory) <> 0);
+ end;
+ 
+ 
+@@ -219,7 +356,19 @@ procedure sysBeep;
+ 
+ Function GetLastOSError : Integer;
+ begin
+-  Result:=-1;
++  if assigned(SysUtilsHooks.GetLastOSError) then
++    Result := SysUtilsHooks.GetLastOSError()
++  else
++    Result:=-1;
++end;
++
++
++function GetTickCount64: QWord;
++begin
++  if assigned(SysUtilsHooks.GetTickCount64) then
++    Result := SysUtilsHooks.GetTickCount64()
++  else
++    Result := Trunc(Now * 24 * 60 * 60 * 1000);
+ end;
+ 
+ 
+@@ -229,13 +378,17 @@ procedure sysBeep;
+ 
+ Procedure GetLocalTime(var SystemTime: TSystemTime);
+ begin
++  if assigned(SysUtilsHooks.GetLocalTime) then
++    SysUtilsHooks.GetLocalTime(SystemTime);
+ end ;
+ 
+ 
+ function SysErrorMessage(ErrorCode: Integer): String;
+ begin
+-{  Result:=StrError(ErrorCode);}
+-  result := '';
++  if assigned(SysUtilsHooks.SysErrorMessage) then
++    result := SysUtilsHooks.SysErrorMessage(ErrorCode)
++  else
++    result := '';
+ end;
+ 
+ {****************************************************************************
+@@ -244,7 +397,10 @@ function SysErrorMessage(ErrorCode: Integer): String;
+ 
+ Function GetEnvironmentVariable(Const EnvVar : String) : String;
+ begin
+-  result := '';
++  if assigned(SysUtilsHooks.GetEnvironmentVariable) then
++    result := SysUtilsHooks.GetEnvironmentVariable(EnvVar)
++  else
++    result := '';
+ end;
+ 
+ 

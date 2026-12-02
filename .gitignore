@@ -1,0 +1,49 @@
+# Game data & copyrighted assets (never commit or redistribute)
+*.wad
+config.lua
+font.dat
+settings.lua
+version.txt
+drl.prc
+user/
+jhc-data/
+jhc-run/
+
+# Screenshots containing copyrighted game art
+native/shots/
+vita/shots/
+
+# Build outputs, binaries, logs, crash dumps
+out/
+**/out/
+build/
+*.vpk
+*.elf
+*.velf
+*.self
+*.bin
+*.sfo
+*.o
+*.ppu
+*.rsj
+*.a
+*.psp2dmp
+*.log
+*.ppm
+*.tmp
+ppas.sh
+link.res
+
+# Cloned upstream source trees & local dependency builds
+fpcsrc/
+drl-jhc/
+fpcvalkyrie-jhc/
+lua-vita/
+sdl3mixer-vita/
+
+# Local/personal deploy scripts & OS/Python clutter
+vita/deploy_*.py
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
