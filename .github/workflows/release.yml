@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build fpc-vita toolchain image
+        uses: docker/build-push-action@v6
+        with:
+          context: fpc-toolchain
+          load: true
+          tags: fpc-vita:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Cache Lua and SDL3_mixer builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build/lua-vita
+            .build/sdl3mixer-vita
+          key: vita-libs-${{ hashFiles('vita/build-lua51.sh', 'vita/lua51-64bit-chunk.patch', 'vita/build-sdl3mixer.sh', 'fpc-toolchain/fpc-vita.patch') }}
+
+      - name: Derive APP_VER
+        id: ver
+        run: |
+          APP_VER=01.00
+          if [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+)\.([0-9]+) ]]; then
+            major=$((10#${BASH_REMATCH[1]})); minor=$((10#${BASH_REMATCH[2]}))
+            if [ "$major" -le 99 ] && [ "$minor" -le 99 ]; then
+              APP_VER=$(printf '%02d.%02d' "$major" "$minor")
+            fi
+          fi
+          echo "APP_VER=$APP_VER"
+          echo "app_ver=$APP_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build jhcvita.vpk
+        run: |
+          docker run --rm -e REQUIRE_LIVEAREA=1 -e PROFILE=0 -e APP_VER=${{ steps.ver.outputs.app_ver }} \
+            -v "$GITHUB_WORKSPACE:/w" -w /w/vita fpc-vita sh build.sh
+
+      - name: Verify VPK and checksum
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/w" -w /w/vita/out fpc-vita sh -euc '
+            python3 -m zipfile -l jhcvita.vpk > /tmp/list.txt
+            cat /tmp/list.txt
+            for f in eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic0.png \
+                     sce_sys/livearea/contents/bg0.png sce_sys/livearea/contents/gate.png \
+                     sce_sys/livearea/contents/template.xml; do
+              grep -q "^$f " /tmp/list.txt || { echo "missing $f in VPK" >&2; exit 1; }
+            done
+            n=$(arm-vita-eabi-nm drl.elf | grep -c vita_prof || true)
+            echo "vita_prof symbols: $n"
+            [ "$n" = "0" ]
+            sha256sum jhcvita.vpk > jhcvita.vpk.sha256
+            cat jhcvita.vpk.sha256
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jhcvita-${{ steps.ver.outputs.app_ver }}
+          path: |
+            vita/out/jhcvita.vpk
+            vita/out/jhcvita.vpk.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            vita/out/jhcvita.vpk
+            vita/out/jhcvita.vpk.sha256
+          generate_release_notes: true
+          body: |
+            > **Steam Demo only** (`EA DEMO 0.14D` / DRL `0.10.12`). The full game is not supported yet.
+            >
+            > Copy `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from the Steam Demo to `ux0:data/jhc/`, and make sure `ur0:data/libshacccg.suprx` is installed.

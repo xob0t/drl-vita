@@ -1,266 +1,163 @@
 # Building jhc-vita from Source
 
-This guide builds **`jhcvita.vpk`** completely from scratch using Docker. No local Free Pascal or VitaSDK installation is required on the host machine.
+Everything builds inside Docker, so the host only needs Docker and Git. You don't need Free Pascal, VitaSDK or Python installed locally. Plan for about 4 GB of disk space for the image, the dependencies and the build output.
+
+To test or play the VPK you also need four files from the Jupiter Hell Classic **Steam Demo** (`EA DEMO 0.14D`, engine `0.10.12`): `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
 
 ---
 
-## Prerequisites
+## Quick Start
 
-- **Docker** (Linux, macOS, or Windows with WSL2)
-- **Git** and **curl** (or **wget**)
-- **Python 3** with **Pillow** (`pip install pillow`, or `uv run --with pillow`) — optional, only needed to generate LiveArea artwork via `vita/livearea.py`
-- ~4 GB of free disk space for the Docker image, upstream source trees, and build outputs
-- Your own legally obtained Jupiter Hell Classic data files (`core.wad`, `jhc.wad`, `config.lua`, `font.dat`, engine `0.10.12` / `EA DEMO 0.14D`) to test or play the resulting VPK
+```sh
+git clone https://github.com/xob0t/jhc-vita.git
+cd jhc-vita
+./build.sh
+```
+
+`./build.sh` builds the `fpc-vita` Docker image on first use and then runs `vita/build.sh` inside it. If you aren't using a POSIX shell (for example on Windows PowerShell), run the two steps yourself from the repository root:
+
+```sh
+docker build -t fpc-vita fpc-toolchain
+docker run --rm -v "${PWD}:/w" -w /w/vita fpc-vita sh build.sh
+```
+
+The output lands in `vita/out/`: `jhcvita.vpk` (about 4.8 MB, `TITLE_ID=JHCV00001`) and `drl.elf` (about 8.6 MB).
 
 ---
 
-## Workspace Setup
+## What the Build Does
 
-Create a working directory that will be mounted into the Docker container as `/w`, and clone `jhc-vita` alongside the exact pinned upstream repositories:
+### 1. Toolchain image (`fpc-toolchain/Dockerfile`)
 
-```bash
-mkdir -p jhc-vita-workspace && cd jhc-vita-workspace
-
-# 1. This repository (extract or clone its contents into the workspace root,
-#    or symlink fpc-toolchain/, vita/, hello/, native/ here)
-git clone https://github.com/xob0t/jhc-vita.git repo
-ln -s repo/fpc-toolchain fpc-toolchain
-ln -s repo/vita          vita
-ln -s repo/hello         hello
-ln -s repo/native        native
-
-# 2. Free Pascal 3.2.4 compiler & RTL source
-git clone --depth 1 --branch release_3_2_4 \
-  https://gitlab.com/freepascal.org/fpc/source.git fpcsrc
-
-# 3. DRL engine (must match JHC data version: tag 0_10_12)
-git clone --branch 0_10_12 \
-  https://github.com/chaosforgeorg/drl.git drl-jhc
-
-# 4. fpcvalkyrie library (matching tag 0_10_12)
-git clone --branch 0_10_12 \
-  https://github.com/chaosforgeorg/fpcvalkyrie.git fpcvalkyrie-jhc
-
-# 5. SDL3_mixer at pinned commit
-git clone https://github.com/libsdl-org/SDL_mixer.git SDL_mixer
-git -C SDL_mixer checkout 516f7ebd82abf2a4d1d398fe08125b9f23acd8da
-
-# 6. PUC Lua 5.1.5 source tarball
-curl -LO https://www.lua.org/ftp/lua-5.1.5.tar.gz
-```
-
-Your workspace should now contain:
-
-```text
-jhc-vita-workspace/
-├── drl-jhc/          # DRL at tag 0_10_12
-├── fpc-toolchain/    # Dockerfile, dockerignore, fpc-vita.patch
-├── fpcsrc/           # Free Pascal source at tag release_3_2_4
-├── fpcvalkyrie-jhc/  # fpcvalkyrie at tag 0_10_12
-├── hello/            # Optional 38-test RTL/file-I/O self-test VPK
-├── lua-5.1.5.tar.gz  # PUC Lua 5.1.5 source
-├── native/           # Optional native Linux x86_64 DRL build
-├── SDL_mixer/        # SDL3_mixer at 516f7ebd82abf2a4d1d398fe08125b9f23acd8da
-└── vita/             # Vita build scripts, shims, and patches
-```
-
----
-
-## Step 1: Patch FPC 3.2.4 and Build the `fpc-vita` Docker Image
-
-Apply `fpc-toolchain/fpc-vita.patch` to `fpcsrc/` (adds Thumb/ARM interworking symbol types, 8-byte AAPCS stack alignment, and generic `rtl/embedded` OS hooks):
-
-```bash
-git -C fpcsrc apply ../fpc-toolchain/fpc-vita.patch
-```
-
-Copy the Dockerfile and `.dockerignore` into the workspace root so Docker only sends `fpcsrc/` and `Dockerfile` in the build context, then build the `fpc-vita` image:
-
-```bash
-cp fpc-toolchain/Dockerfile Dockerfile
-cp fpc-toolchain/dockerignore .dockerignore
-docker build -t fpc-vita .
-```
-
-The build (~75 seconds on an 8-core machine) starts from `vitasdk/vitasdk`, installs a bootstrap `fpc`, and cross-compiles FPC 3.2.4 for:
+The image starts from `vitasdk/vitasdk`. It installs a bootstrap `fpc` along with `git`, `curl`, `patch`, `cmake`, `python3` and `python3-pil`. Then it clones Free Pascal `release_3_2_4` into `/build/fpcsrc`, applies `fpc-toolchain/fpc-vita.patch` and cross-builds the compiler and RTL with:
 
 - `OS_TARGET=embedded`, `CPU_TARGET=arm`, `SUBARCH=armv7a`
 - `CROSSOPT="-CpARMV7A -CfVFPV3 -CaEABIHF -OoFASTMATH"`
 - `BINUTILSPREFIX=arm-vita-eabi-`
 
-Inside the container, the compiler is installed at `/opt/fpc-vita/lib/fpc/3.2.4/ppcrossarm` with RTL units in `/opt/fpc-vita/lib/fpc/3.2.4/units/arm-embedded/{rtl,rtl-extra}` and the full patched FPC package sources in `/build/fpcsrc/packages/`.
+The patch adds Thumb/ARM interworking symbol types, 8-byte AAPCS stack alignment and generic `rtl/embedded` OS hooks. The compiler is installed at `/opt/fpc-vita/lib/fpc/3.2.4/ppcrossarm` and the RTL units at `/opt/fpc-vita/lib/fpc/3.2.4/units/arm-embedded/`. The patched FPC package sources stay in `/build/fpcsrc/packages/`.
 
----
+To rebuild the image after changing `fpc-vita.patch`, run `REBUILD_TOOLCHAIN=1 ./build.sh` or repeat the `docker build` command.
 
-## Step 2: Cross-Compile Patched PUC Lua 5.1.5
+### 2. Dependencies (`vita/build.sh` prepares them in `.build/`)
 
-Jupiter Hell Classic's WAD archives contain 64-bit precompiled Lua 5.1 chunks (`sizeof(size_t) == 8`), which stock 32-bit Lua 5.1 rejects. Build the patched static archive (`lua-vita/liblua5.1.a`) using `vita/build-lua51.sh` (which applies `vita/lua51-64bit-chunk.patch` to `src/lundump.c` and cross-compiles with `arm-vita-eabi-gcc`):
-
-```bash
-docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita sh build-lua51.sh
-```
-
-Verify that `lua-vita/liblua5.1.a` was created in the workspace root.
-
----
-
-## Step 3: Cross-Compile `libSDL3_mixer.a`
-
-VitaSDK ships `libSDL3.a` and `libSDL3_image.a` (plus `libvitaGL.a`), but not `SDL3_mixer`. Cross-compile `libSDL3_mixer.a` from the pinned `SDL_mixer` checkout (`516f7ebd82abf2a4d1d398fe08125b9f23acd8da`) with WAV and bundled `stb_vorbis` decoders enabled (zero extra codec library dependencies, ~165 KB archive, 84/84 `MIX_*` symbols matched):
-
-```bash
-docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita sh build-sdl3mixer.sh
-```
-
-Verify that `sdl3mixer-vita/libSDL3_mixer.a` was created in the workspace root.
-
----
-
-## Step 4: Apply the `fpcvalkyrie` and `drl` Vita Patches
-
-Apply the PS Vita port patches to the two Pascal repositories:
-
-```bash
-git -C fpcvalkyrie-jhc apply ../vita/fpcvalkyrie-vita.patch
-git -C drl-jhc         apply ../vita/drl-vita.patch
-```
-
-Both patches isolate all Vita-specific code under `{$IFDEF VITA}` so native Linux/desktop builds continue to compile cleanly from the same trees.
-
----
-
-## Step 5: Generate LiveArea Artwork (Optional)
-
-No copyrighted store or game artwork is stored in this repository. To package `jhcvita.vpk` with a PS Vita Home Screen bubble icon, LiveArea background, start gate logo, and launch splash, run `vita/livearea.py` on the host before building:
-
-```bash
-python3 vita/livearea.py
-# Or without installing Pillow globally:
-# uv run --with pillow python vita/livearea.py
-```
-
-This downloads the public Steam CDN store artwork for Jupiter Hell Classic (AppID `3126530`) once into gitignored `vita/livearea/store/` (no Steam client or login required) and writes four 8-bit indexed PNGs into `vita/livearea/`:
-
-- `icon0.png` (`128×128`, opaque 8-bit indexed — Home Screen bubble)
-- `bg0.png` (`840×500`, opaque 8-bit indexed — LiveArea background)
-- `gate.png` (`280×158`, 8-bit indexed with single transparent entry — LiveArea start gate)
-- `pic0.png` (`960×544`, opaque 8-bit indexed — launch splash screen; also the background of the in-game boot loading screen drawn by `vita/vitaboot.c`)
-
-`vita/template.xml` uses `format-ver="01.00"` and `build.sh` writes `APP_VER=01.00` / `VERSION=01.00` into `param.sfo`; with those values the LiveArea `bg0.png`, `gate.png`, and `template.xml` are installed into `ur0:appmeta/JHCV00001/livearea/contents/`.
-
-Subsequent runs skip regeneration when `vita/livearea/stamp.txt` matches the script and cached sources (pass `--force` to regenerate).
-
----
-
-## Step 6: Build `jhcvita.vpk`
-
-Run `vita/build.sh` inside the `fpc-vita` container:
-
-```bash
-docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
-```
-
-This compiles all ~127k lines of Pascal (`drl.pas` + `fpcvalkyrie` + required FPC FCL packages) with `ppcrossarm -Cn`, compiles `main.c`, `vitafs.c`, `vitalibs.c`, and `vitaboot.c` (plus `vitaprof.c` with `PROFILE=1`) with `arm-vita-eabi-gcc`, links `drl.elf` with `-Wl,--defsym=__sce_headroom=0x10000`, and packages the VPK (automatically including `vita/livearea/{icon0,bg0,gate,pic0}.png` and `vita/template.xml` when generated):
-
-- `vita/out/drl.elf` (~8.6 MB)
-- `vita/out/jhcvita.vpk` (~4.8 MB with LiveArea art, `TITLE_ID=JHCV00001`)
-
-### Build Options
-
-`vita/build.sh` supports environment variables for alternative build configurations:
-
-| Variable | Values | Description |
+| Dependency | Source | Rebuilt when |
 | --- | --- | --- |
-| `MODE` | `gfx` (default), `headless` | `gfx` builds the full vitaGL + SDL3 graphics app. `headless` defines `-dVITA_HEADLESS` / `-DVITA_HEADLESS` and links without SDL3 or vitaGL (~3.8 MB ELF / ~1.7 MB VPK) for console/engine-boot verification. |
-| `USE_SDL3_MIXER` | `1` (default), `0` | Enables (`-DVITA_USE_SDL3_MIXER`) or disables linking `/w/sdl3mixer-vita/libSDL3_mixer.a` in `gfx` mode. |
-| `PROFILE` | `0` (default), `1` | `1` defines `-dVITA_PROFILE` / `-DVITA_PROFILE` and links `vitaprof.c`: a microsecond CPU/GPU/IO profiler with zero per-frame allocations that writes per-stage timings every 60 frames and boot phase marks (`BOOT_START` … `BOOT_DONE`) to `ux0:data/jhc/perf.log`. Release builds (`PROFILE=0`) contain no profiler code (`arm-vita-eabi-nm out/drl.elf \| grep -c vita_prof` prints `0`). |
-| `EXTRA_DEFS` | (empty by default) | Extra flags/defines forwarded to `ppcrossarm`. |
+| `.build/drl-jhc` | [chaosforgeorg/drl](https://github.com/chaosforgeorg/drl) tag `0_10_12` with `vita/drl-vita.patch` applied | `drl-vita.patch` changes |
+| `.build/fpcvalkyrie-jhc` | [chaosforgeorg/fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie) tag `0_10_12` with `vita/fpcvalkyrie-vita.patch` applied | `fpcvalkyrie-vita.patch` changes |
+| `.build/lua-vita/liblua5.1.a` | PUC Lua 5.1.5 with `vita/lua51-64bit-chunk.patch`, built by `vita/build-lua51.sh` | the patch or `build-lua51.sh` changes |
+| `.build/sdl3mixer-vita/libSDL3_mixer.a` | SDL_mixer `516f7ebd` (WAV and bundled `stb_vorbis` only), built by `vita/build-sdl3mixer.sh` | `build-sdl3mixer.sh` changes |
 
-Examples:
+The build tracks these with SHA-256 stamps, so editing a patch or a build script is enough to trigger a refresh on the next build. Don't keep local edits in `.build/`, because a refresh resets the trees there.
 
-```bash
-# Graphics build without SDL3_mixer audio
+The Lua patch is needed because the game's WADs contain 64-bit precompiled Lua 5.1 chunks, which a stock 32-bit Lua rejects. The patch lets 32-bit Lua load them. VitaSDK ships SDL3, SDL3_image and vitaGL but not SDL3_mixer, which is why the build makes that library itself.
+
+**Using your own trees instead:** if `drl-jhc/`, `fpcvalkyrie-jhc/`, `lua-vita/liblua5.1.a` or `sdl3mixer-vita/libSDL3_mixer.a` exist in the repository root, the build uses them as they are and skips the matching `.build/` entry. This is useful when you're working on the DRL or fpcvalkyrie sources directly. You can then regenerate a patch with `git -C drl-jhc diff > vita/drl-vita.patch`.
+
+### 3. LiveArea art (`vita/livearea.py`)
+
+Unless you set `SKIP_LIVEAREA=1`, the build runs `python3 livearea.py` in the container. The script downloads the public Steam store art for AppID `3126530` into `vita/livearea/store/`, once and without needing a login. From that art it writes 8-bit indexed PNGs into `vita/livearea/`:
+
+- `icon0.png` (128×128): the Home Screen bubble
+- `bg0.png` (840×500): the LiveArea background
+- `gate.png` (280×158, one transparent palette entry): the start gate
+- `pic0.png` (960×544): the launch splash, which `vita/vitaboot.c` also uses as the loading screen background
+
+The script skips regeneration when `vita/livearea/stamp.txt` matches its inputs. Pass `--force` to regenerate anyway. Nothing in `vita/livearea/` is committed. If the download fails, for example because the machine is offline, the build prints a warning and packs the VPK without the art. In that case the boot screen falls back to a generated title card. With `REQUIRE_LIVEAREA=1` the build fails instead.
+
+### 4. Compile, link and package
+
+The build compiles DRL, fpcvalkyrie and the needed FCL packages with `ppcrossarm -Cn`, and the C shims (`main.c`, `vitafs.c`, `vitalibs.c`, `vitaboot.c`, plus `vitaprof.c` when `PROFILE=1`) with `arm-vita-eabi-gcc`. It links `drl.elf` with `--defsym=__sce_headroom=0x10000`, writes `param.sfo` (`APP_VER`, `VERSION=01.00`) and packs the VPK, including `vita/template.xml` and the LiveArea PNGs when they exist.
+
+---
+
+## Build Options
+
+Set these as environment variables for `./build.sh`, or pass them with `-e` to `docker run`:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `MODE` | `gfx` | `headless` builds without SDL3 or vitaGL (`-dVITA_HEADLESS`). The ELF is about 3.8 MB and is meant for checking that the engine boots. |
+| `USE_SDL3_MIXER` | `1` | `0` leaves out SDL3_mixer, and with it audio. |
+| `PROFILE` | `0` | `1` links the microsecond profiler (`vitaprof.c`), which writes per-stage timings and boot marks to `ux0:data/jhc/perf.log`. Release builds contain no `vita_prof` symbols. |
+| `APP_VER` | `01.00` | `param.sfo` app version. It must have the form `XX.YY`. |
+| `SKIP_LIVEAREA` | `0` | `1` skips running `livearea.py`. Art that was already generated is still packed. |
+| `REQUIRE_LIVEAREA` | `0` | `1` fails the build if LiveArea art can't be generated or packed. The release workflow sets this. |
+| `EXTRA_DEFS` | empty | Extra flags for `ppcrossarm`. |
+| `REBUILD_TOOLCHAIN` | `0` | `./build.sh` only: rebuild the `fpc-vita` image. |
+
+```sh
+PROFILE=1 ./build.sh
+MODE=headless ./build.sh
 docker run --rm -e USE_SDL3_MIXER=0 -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
-
-# Profiling build (writes ux0:data/jhc/perf.log)
-docker run --rm -e PROFILE=1 -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
-
-# Headless console/engine-boot build (no SDL3 / vitaGL)
-docker run --rm -e MODE=headless -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
 ```
 
-### Regenerating `vita/vitalibs.c`
+---
 
-`vita/vitalibs.c` is checked into the repository and only needs to be regenerated if you update `fpcvalkyrie-jhc/libs/`, VitaSDK (`libSDL3.a`, `libSDL3_image.a`, `libvitaGL.a`), or `libSDL3_mixer.a`:
+## Releases (GitHub Actions)
 
-```bash
+`.github/workflows/release.yml` runs whenever a `v*` tag is pushed, and you can also start it manually with **Run workflow**. Each run:
+
+1. builds the `fpc-vita` image, caching its layers in the GitHub Actions cache
+2. restores `.build/lua-vita` and `.build/sdl3mixer-vita` from the cache
+3. runs `vita/build.sh` with `REQUIRE_LIVEAREA=1` and `PROFILE=0`, taking `APP_VER` from the tag (`v1.2` becomes `01.02`, and anything else becomes `01.00`)
+4. checks that the VPK contains `eboot.bin`, `param.sfo`, `icon0.png`, `pic0.png` and the LiveArea `bg0.png`, `gate.png` and `template.xml`, and that `drl.elf` has no profiler symbols
+5. uploads `jhcvita.vpk` and `jhcvita.vpk.sha256` as a workflow artifact and, for tag runs, attaches them to a GitHub Release
+
+```sh
+git tag v1.0
+git push origin v1.0
+```
+
+---
+
+## Regenerating `vita/vitalibs.c`
+
+`vita/vitalibs.c` is committed. You only need to regenerate it after updating `fpcvalkyrie` `libs/`, VitaSDK's SDL3, SDL3_image or vitaGL, or SDL3_mixer:
+
+```sh
 docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita python3 gen_symtab.py \
-  --valkyrie-libs /w/fpcvalkyrie-jhc/libs \
+  --valkyrie-libs /w/.build/fpcvalkyrie-jhc/libs \
   --vitasdk-lib /usr/local/vitasdk/arm-vita-eabi/lib \
-  --mixer-lib /w/sdl3mixer-vita/libSDL3_mixer.a \
+  --mixer-lib /w/.build/sdl3mixer-vita/libSDL3_mixer.a \
   --output /w/vita/vitalibs.c
 ```
 
-`gen_symtab.py` also emits `vita_gl_init` / `vita_gl_swap`, which call the hand-written `vita/vitaboot.c` (`vita_boot_screen_show`) right after vitaGL starts, so regenerating never overwrites the boot screen.
-
-Expected symbol coverage printed by `gen_symtab.py`:
-
-- `SDL3`: `274/274` direct
-- `SDL3_image`: `15/15` direct
-- `GL3` (`vitaGL`): `168/346` direct (`+8` custom shims/logged stubs, `+170` no-op stubs)
-- `SDL3_mixer`: `84/84` direct
+Expected coverage: SDL3 `274/274`, SDL3_image `15/15`, SDL3_mixer `84/84`, and vitaGL `168/346` direct plus shims and no-op stubs. The generated `vita_gl_init` / `vita_gl_swap` call into the hand-written `vita/vitaboot.c`, so regenerating doesn't touch the boot screen.
 
 ---
 
-## Optional: Building the `hello/` 38-Test Self-Test Suite
+## Optional: `hello/` Self-Test VPK
 
-`hello/` is a standalone verification VPK (`TITLE_ID=FPCV00001`) that exercises 38 Free Pascal runtime, hard-float VFP ABI, exception, string, timer, and Vita file I/O tests (including optionally opening `ux0:data/jhc/core.wad`):
+`hello/` builds a standalone VPK (`TITLE_ID=FPCV00001`) that runs 38 tests covering the FPC runtime, the hard-float ABI, exceptions, strings, timers and Vita file I/O:
 
-```bash
+```sh
 docker run --rm -v "$PWD/hello:/src" fpc-vita sh build.sh
 ```
 
-This outputs `hello/out/fpcvita.vpk` and `hello/out/hello.elf`.
-
 ---
 
-## Optional: Native Linux Build (`native/`) for Engine/Data Diagnostics
+## Optional: Native Linux Build (`native/`)
 
-Because a Lua error crossing a Pascal C-callback frame can hang on Vita (see [`docs/ARCHITECTURE.md`](ARCHITECTURE.md#2-64-bit-precompiled-lua-51-bytecode-on-32-bit-arm)), keeping a native Linux x86_64 build is useful for quickly checking WAD/engine compatibility and inspecting Lua errors under GDB.
+A native x86_64 build is a quick way to check engine/data compatibility and to look at Lua errors under GDB. A Lua error that crosses a Pascal C-callback frame can hang on the Vita; see [ARCHITECTURE.md](ARCHITECTURE.md#2-64-bit-precompiled-lua-51-bytecode-on-32-bit-arm). Run a Vita build first so that `.build/drl-jhc` and `.build/fpcvalkyrie-jhc` exist:
 
-### Build the Native Container & Binary
-
-```bash
+```sh
 docker build -t drl-native native/
-
-docker run --rm -v "$PWD:/w" -w /w/drl-jhc drl-native sh /w/native/build.sh
+docker run --rm -v "$PWD:/w" -w /w/.build/drl-jhc drl-native sh /w/native/build.sh
 ```
 
-This compiles `drl-jhc/bin/drl` (~3–6 s).
+Then put `core.wad`, `jhc.wad`, `config.lua`, `font.dat` and the built `.build/drl-jhc/bin/drl` in a run directory such as `jhc-run/`:
 
-### Run Headlessly with Your Own Game Data
-
-Place your `core.wad`, `jhc.wad`, `config.lua`, `font.dat`, and `drl-jhc/bin/drl` in a local run directory (e.g., `jhc-run/`):
-
-```bash
-docker run --rm \
-  -v "$PWD/jhc-run:/r" \
-  -v "$PWD/native:/s" \
-  -w /r drl-native sh /s/run.sh 30 --graphics --no-sound
+```sh
+docker run --rm -v "$PWD/jhc-run:/r" -v "$PWD/native:/s" -w /r drl-native \
+  sh /s/run.sh 30 --graphics --no-sound
 ```
 
-`native/run.sh` starts Xvfb with Mesa llvmpipe (`SDL_VIDEO_FORCE_EGL=1`), creates the `libGL.so` symlink expected by `fpcvalkyrie`, and captures logs in `drl.stdout` and `runtime.log`.
+Other tools:
 
-### Helpful Diagnostic Tools
-
-- **Inspect a VDF/WAD archive** (`VDFILE02` format):
-  ```bash
-  python3 native/vdfls.py path/to/jhc.wad
-  ```
-- **Catch Lua errors before `longjmp` unwinds a Pascal frame** (`native/err.gdb`):
-  Run `./drl` under `gdb -x /s/err.gdb` to break on `luaD_throw` and print the error string with `lua_tolstring(L, -1)`.
-- **Symbolicate a PS Vita crash address** (`PC` / `LR` from a crash dump or Vita3K log):
-  ```bash
-  docker run --rm -v "$PWD:/w" fpc-vita \
-    arm-vita-eabi-addr2line -f -e /w/vita/out/drl.elf 0x81XXXXXX
+- `python3 native/vdfls.py path/to/jhc.wad` lists the contents of a VDF/WAD archive.
+- `gdb -x /s/err.gdb ./drl` breaks on `luaD_throw` and prints the Lua error.
+- To symbolicate a Vita crash address, run:
+  ```sh
+  docker run --rm -v "$PWD:/w" fpc-vita arm-vita-eabi-addr2line -f -e /w/vita/out/drl.elf 0x81XXXXXX
   ```

@@ -1,11 +1,20 @@
 #!/bin/sh
 # Build DRL for PS Vita inside the fpc-vita Docker image.
-# Run from the workspace root (containing vita/, drl-jhc/, fpcvalkyrie-jhc/,
-# lua-vita/, and sdl3mixer-vita/):
+# Run with the repository root mounted as /w:
 #   docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
 #   docker run --rm -e USE_SDL3_MIXER=0 -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
 #   docker run --rm -e MODE=headless -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
+#
+# Missing dependencies are fetched, patched and built into <repo>/.build/ and
+# refreshed when the relevant patch or build script changes. Existing workspace
+# trees <repo>/drl-jhc, fpcvalkyrie-jhc, lua-vita and sdl3mixer-vita take
+# precedence when present.
 set -e
+
+VITA_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(dirname "$VITA_DIR")"
+BUILD_DIR="$ROOT/.build"
+cd "$VITA_DIR"
 
 FPCDIR=/opt/fpc-vita/lib/fpc/3.2.4
 PPC=$FPCDIR/ppcrossarm
@@ -16,6 +25,106 @@ MODE="${MODE:-gfx}"
 USE_SDL3_MIXER="${USE_SDL3_MIXER:-1}"
 PROFILE="${PROFILE:-0}"
 EXTRA_DEFS="${EXTRA_DEFS:-}"
+APP_VER="${APP_VER:-01.00}"
+SKIP_LIVEAREA="${SKIP_LIVEAREA:-0}"
+REQUIRE_LIVEAREA="${REQUIRE_LIVEAREA:-0}"
+
+case "$APP_VER" in
+  [0-9][0-9].[0-9][0-9]) ;;
+  *) echo "APP_VER='$APP_VER' must have the form XX.YY (e.g. 01.00)" >&2; exit 1 ;;
+esac
+
+hash_files() { cat "$@" | sha256sum | cut -d' ' -f1; }
+
+stamp_matches() { [ -f "$1" ] && [ "$(cat "$1")" = "$2" ]; }
+
+# prepare_tree NAME URL TAG PATCH: shallow-clone upstream TAG into .build/NAME
+# and apply PATCH; re-applied on a clean tree when the patch changes.
+prepare_tree() {
+  name="$1"; url="$2"; tag="$3"; patch_file="$4"
+  dest="$BUILD_DIR/$name"
+  stamp="$BUILD_DIR/$name.stamp"
+  want="$tag $(hash_files "$patch_file")"
+  if [ -d "$dest" ] && stamp_matches "$stamp" "$want"; then
+    echo "Using $dest (up to date)"
+    return
+  fi
+  rm -f "$stamp"
+  if [ -d "$dest/.git" ] && [ "$(git -C "$dest" describe --tags 2>/dev/null)" = "$tag" ]; then
+    echo "=== Resetting $name ($tag) ==="
+    git -C "$dest" reset -q --hard
+    git -C "$dest" clean -qfdx
+  else
+    echo "=== Cloning $url ($tag) ==="
+    rm -rf "$dest"
+    git clone -q --depth 1 --branch "$tag" "$url" "$dest"
+  fi
+  echo "=== Applying $(basename "$patch_file") ==="
+  git -C "$dest" apply "$patch_file"
+  echo "$want" > "$stamp"
+}
+
+# prepare_lib NAME LIBFILE SCRIPT [INPUT...]: run SCRIPT with OUT_DIR=.build/NAME
+# when LIBFILE is missing or SCRIPT/INPUTs changed.
+prepare_lib() {
+  name="$1"; lib="$2"; script="$3"; shift 3
+  dest="$BUILD_DIR/$name"
+  stamp="$dest/.stamp"
+  want="$(hash_files "$script" "$@")"
+  if [ -f "$dest/$lib" ] && stamp_matches "$stamp" "$want"; then
+    echo "Using $dest/$lib (up to date)"
+    return
+  fi
+  echo "=== Building $name ==="
+  rm -rf "$dest"
+  OUT_DIR="$dest" PATCH_FILE="$VITA_DIR/lua51-64bit-chunk.patch" sh "$script"
+  echo "$want" > "$stamp"
+}
+
+mkdir -p "$BUILD_DIR"
+
+if [ -d "$ROOT/drl-jhc" ]; then
+  DRL_DIR="$ROOT/drl-jhc"
+else
+  prepare_tree drl-jhc https://github.com/chaosforgeorg/drl.git 0_10_12 "$VITA_DIR/drl-vita.patch"
+  DRL_DIR="$BUILD_DIR/drl-jhc"
+fi
+
+if [ -d "$ROOT/fpcvalkyrie-jhc" ]; then
+  VALKYRIE_DIR="$ROOT/fpcvalkyrie-jhc"
+else
+  prepare_tree fpcvalkyrie-jhc https://github.com/chaosforgeorg/fpcvalkyrie.git 0_10_12 "$VITA_DIR/fpcvalkyrie-vita.patch"
+  VALKYRIE_DIR="$BUILD_DIR/fpcvalkyrie-jhc"
+fi
+
+if [ -f "$ROOT/lua-vita/liblua5.1.a" ]; then
+  LUA_DIR="$ROOT/lua-vita"
+else
+  prepare_lib lua-vita liblua5.1.a "$VITA_DIR/build-lua51.sh" "$VITA_DIR/lua51-64bit-chunk.patch"
+  LUA_DIR="$BUILD_DIR/lua-vita"
+fi
+
+SDL3MIXER_DIR=""
+if [ "$MODE" = "gfx" ] && [ "$USE_SDL3_MIXER" = "1" ]; then
+  if [ -f "$ROOT/sdl3mixer-vita/libSDL3_mixer.a" ]; then
+    SDL3MIXER_DIR="$ROOT/sdl3mixer-vita"
+  else
+    prepare_lib sdl3mixer-vita libSDL3_mixer.a "$VITA_DIR/build-sdl3mixer.sh"
+    SDL3MIXER_DIR="$BUILD_DIR/sdl3mixer-vita"
+  fi
+fi
+
+echo "Dependencies: DRL=$DRL_DIR VALKYRIE=$VALKYRIE_DIR LUA=$LUA_DIR SDL3_MIXER=${SDL3MIXER_DIR:-none}"
+
+if [ "$SKIP_LIVEAREA" = "1" ]; then
+  echo "SKIP_LIVEAREA=1: not generating LiveArea art"
+elif ! python3 livearea.py; then
+  if [ "$REQUIRE_LIVEAREA" = "1" ]; then
+    echo "ERROR: LiveArea art generation failed and REQUIRE_LIVEAREA=1" >&2
+    exit 1
+  fi
+  echo "Warning: LiveArea art generation failed (offline?); packing without new art" >&2
+fi
 
 if [ "$PROFILE" = "1" ]; then
   PPC_PROF_DEFS="-dVITA_PROFILE"
@@ -39,7 +148,7 @@ case "$MODE" in
     PPC_MODE_DEFS=""
     if [ "$USE_SDL3_MIXER" = "1" ]; then
       CC_VITALIBS_DEFS="-DVITA_USE_SDL3_MIXER"
-      MIXER_LIB="/w/sdl3mixer-vita/libSDL3_mixer.a"
+      MIXER_LIB="$SDL3MIXER_DIR/libSDL3_mixer.a"
     else
       CC_VITALIBS_DEFS=""
       MIXER_LIB=""
@@ -66,11 +175,11 @@ rm -rf out && mkdir -p out/u
 
 echo "=== Compiling DRL (MODE=$MODE, PROFILE=$PROFILE, Pascal -> ARM .o) ==="
 $PPC $OPT $PK -dVITA $PPC_MODE_DEFS $PPC_PROF_DEFS $EXTRA_DEFS \
-  -Fu/w/vita \
-  -Fu/w/fpcvalkyrie-jhc/src -Fu/w/fpcvalkyrie-jhc/libs \
-  -Fu/w/drl-jhc/src -Fi/w/drl-jhc/src \
+  -Fu"$VITA_DIR" \
+  -Fu"$VALKYRIE_DIR/src" -Fu"$VALKYRIE_DIR/libs" \
+  -Fu"$DRL_DIR/src" -Fi"$DRL_DIR/src" \
   -FUout/u -FEout/u -ve \
-  /w/drl-jhc/src/drl.pas
+  "$DRL_DIR/src/drl.pas"
 
 echo "=== Compiling Vita C shim (MODE=$MODE, PROFILE=$PROFILE) ==="
 arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/main.o main.c
@@ -87,13 +196,13 @@ arm-vita-eabi-gcc -Wl,-q -Wl,--gc-sections -Wl,--defsym=__sce_headroom=0x10000 -
   out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o $PROF_OBJ \
   out/u/*.o \
   $RTL_OBJS \
-  /w/lua-vita/liblua5.1.a \
+  "$LUA_DIR/liblua5.1.a" \
   $LINK_LIBS
 
-echo "=== Packaging VPK ==="
+echo "=== Packaging VPK (APP_VER=$APP_VER) ==="
 vita-elf-create out/drl.elf out/drl.velf
 vita-make-fself -s out/drl.velf out/eboot.bin
-vita-mksfoex -s TITLE_ID=JHCV00001 -s APP_VER=01.00 -s VERSION=01.00 "Jupiter Hell Classic" out/param.sfo
+vita-mksfoex -s TITLE_ID=JHCV00001 -s APP_VER="$APP_VER" -s VERSION=01.00 "Jupiter Hell Classic" out/param.sfo
 if [ -f livearea/icon0.png ] && [ -f livearea/bg0.png ] && \
    [ -f livearea/gate.png ] && [ -f livearea/pic0.png ] && \
    [ -f template.xml ]; then
@@ -106,8 +215,11 @@ if [ -f livearea/icon0.png ] && [ -f livearea/bg0.png ] && \
     -a template.xml=sce_sys/livearea/contents/template.xml \
     out/jhcvita.vpk
 else
-  echo "Note: LiveArea artwork not found in vita/livearea/ — packing VPK without LiveArea art."
-  echo "      Run 'python3 vita/livearea.py' on the host (requires Pillow) before build.sh to include it."
+  if [ "$REQUIRE_LIVEAREA" = "1" ]; then
+    echo "ERROR: LiveArea artwork missing in vita/livearea/ and REQUIRE_LIVEAREA=1" >&2
+    exit 1
+  fi
+  echo "Note: LiveArea artwork not found in vita/livearea/; packing VPK without LiveArea art."
   vita-pack-vpk -s out/param.sfo -b out/eboot.bin out/jhcvita.vpk
 fi
 ls -lh out/drl.elf out/jhcvita.vpk

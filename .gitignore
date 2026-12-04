@@ -41,6 +41,7 @@ drl-jhc/
 fpcvalkyrie-jhc/
 lua-vita/
 sdl3mixer-vita/
+.build/
 
 # Local/personal deploy scripts & OS/Python clutter
 vita/deploy_*.py
