@@ -155,7 +155,7 @@ Key Cg adaptations across `vglconsole.pas`, `vglquadrenderer.pas`, `vspriteengin
 | `usamplerBuffer` / `glTexBuffer` (`GL_RGBA32UI`) | 2D RGBA8 3-band data texture (`80 × 75`, 24 KB) encoding console cells, foreground/background colors, and glyphs | `vglconsole.pas` |
 | MRT (`glDrawBuffers` color + emissive) | Single-pass rendering (`FGlow = False`) + lossless 12-varying packing (`TEXCOORD0..9` + `COLOR0..1`) for `VSpriteTransition*` to stay within the SGX543 varying limit | `vspriteengine.pas`, `drlspritemapbase.pas` |
 | `sampler3D` / `glTexImage3D` color LUT | 256×16 2D strip texture sampled with manual trilinear slice interpolation (`sample_lut2d`); NPOT linear textures forced to `GL_CLAMP_TO_EDGE` | `vtextures.pas`, `drlspritemapbase.pas` |
-| 1280×720 UI / console layout | Virtual 1280×720 FBO (`FVirtualFB`, `DefaultFramebufferID`) downscaled to native 960×544 at swap time via hardware `glBlitFramebuffer(..., GL_LINEAR)` (handles `!HAVE_UNFLIPPED_FBOS` automatically) | `vsdlio.pas`, `vglframebuffer.pas` |
+| 1280×720 UI / console layout | Rendered directly into the default framebuffer (FBO 0) at native 960×544: the window, `vita_gl_init`, and DRL's post-process framebuffer are all 960×544 while layout keeps the 1280×720 logical coordinate space. (Earlier builds drew into a 1280×720 virtual FBO and blitted it down each frame, which capped the title screen at 43–44 FPS.) | `vsdlio.pas`, `drlgfxio.pas` |
 | `GL_VERTEX_ARRAY_BINDING` / shader error `Readln` | `TSpriteEngine.WarmUp` skipped on Vita; blocking `Readln;` in `TGLProgram.CompileShader` guarded with `{$IFNDEF VITA}` | `vspriteengine.pas`, `vglprogram.pas` |
 
 ### Fixing the 75 MB CPU Texture / `SDL_Surface` Leak
@@ -216,14 +216,53 @@ An audit of all `packed record` types across `drl` and `fpcvalkyrie` identified 
 `vita_gl_init` (`vita/vitalibs.c`) configures memory headroom and clocks specifically for real hardware stability and responsiveness:
 
 - **Memory pools**: Calls `vglInitWithCustomThreshold(0x100000, 960, 544, 32 MB, 8 MB, 8 MB, 10 MB, SCE_GXM_MULTISAMPLE_NONE)` so the OS, common dialogs, audio, and user plugins always retain LPDDR, CDRAM, PHYCONT, and CDLG headroom. (Note: `vglInitWithCustomThreshold` / `vglInitExtended` returns `0` on native 960×544 success and `1` only when dimensions exceed display limits and get clamped.)
-- **Clocks**: Sets `444 MHz` ARM, `222 MHz` Bus, `222 MHz` GPU, and `166 MHz` GPU Xbar via `scePowerSet*ClockFrequency`, reducing cold WAD/Lua boot from ~65 s to ~45 s and doubling title screen performance from 22 FPS to **43–44 FPS**.
+- **Clocks**: Sets `444 MHz` ARM, `222 MHz` Bus, `222 MHz` GPU, and `166 MHz` GPU Xbar via `scePowerSet*ClockFrequency`. Before the renderer work in section 7 this alone took the title screen from 22 FPS to 43–44 FPS.
 
 ### Measured Telemetry Summary
 
 | Metric | Real PS Vita (`444/222/222/166 MHz`) | Vita3K |
 | --- | --- | --- |
-| Title screen framerate | **43–44 FPS** (1280×720 FBO → 960×544 blit) | Locked **60 FPS** |
-| Cold boot to title | ~45 s | ~10–15 s |
+| Framerate (title, main menu, Callisto L1, combat, inventory) | Locked **60 FPS** | Locked **60 FPS** |
+| Cold boot to title | **~23–33 s** (was ~57 s) | ~5–10 s |
 | Newlib heap used / free | **22.5 MB** used / **70.6 MB** free | Fits comfortably in 128 MB cap |
 | Free OS memory headroom | **31 MB** user, **8 MB** CDRAM, **8 MB** PHYCONT | — |
 | Crash dumps / `error.log` | **0** | **0** |
+
+---
+
+## 7. Real-Hardware Performance (60 FPS) & Boot Time
+
+Two optimization rounds, both measured on a real PS Vita with the `PROFILE=1` profiler, took the port from 43–44 FPS on the title screen to a locked 60 FPS on the title screen, main menu, Callisto L1, combat, and inventory, and cut cold boot from ~57 s to ~23–33 s.
+
+### Round 1: Boot & Frame Pacing
+
+- **Buffered WAD reads**: `TBufferedReadStream` (`fpcvalkyrie`, 64 KiB buffer) wraps WAD file streams, so the Lua/VDF loader's many small reads become a few large ones.
+- **VSync pacing with `Sleep(0)`**: The main loop and modal waits yield with `Sleep(0)` instead of fixed millisecond sleeps; `vglSwapBuffers` with `vglWaitVblankStart(GL_TRUE)` does the actual frame pacing, so frames no longer miss a vblank because of oversleeping.
+- **Native 960×544 rendering**: Drawing goes straight into the default framebuffer (FBO 0) at 960×544 with the 1280×720 logical layout, removing the per-frame 1280×720 → 960×544 blit. Font textures use `GL_LINEAR` filtering so the downscaled text stays readable.
+
+### Round 2: Renderer CPU/GPU Cost
+
+- **`SpriteMap` viewport culling**: `drlspritemap.pas` computes the visible tile bounds (plus a 1-tile margin for large sprites, wall caps, decals, and screen shake) and only pushes terrain, decals, and objects inside them. Wall and liquid transition generation exits early when no neighbour can produce a transition (~98% of walls).
+- **Light map cache**: Cell lights for the visible area are cached once per update, and each vertex light is the average of 4 cached values instead of being recomputed per tile.
+- **Console quad batching**: `vglconsole.pas` replaces the full-screen data-texture shader with CPU-built quads for non-empty cells only (24-byte naturally aligned vertices), rebuilt and re-uploaded only when cells or the visible cursor change.
+- **Sprite shaders**: The Cg sprite fragment shaders `discard` transparent pixels right after the first texture fetch, use half precision for colour/lighting, and only sample `uoutline` for sprites that actually draw an outline (non-emissive pixels with an outline glow colour).
+- **Tile size**: `Automatic` tile size picks the `x1.5` multiplier on Vita (`FTileMult := 2`), which reads well on the 5" screen; players can change it under **Tile size multiplier**.
+
+### Profiler (`PROFILE=1`)
+
+`vita/vitaprof.c` / `vitaprof.h` / `vitaprof.pas` are compiled only with `PROFILE=1` (`-DVITA_PROFILE` / `-dVITA_PROFILE`). They time 18 frame stages (frame work, inter-frame gap, HUD, clear, sprite map update/light/terrain/decals, particles, draw, `GL_INT` conversion, buffer uploads, quad renderer, audio/layers, console, swap), count file reads, sleeps, draws and uploads, and record boot phase marks (`BOOT_START`, `AUDIO_DONE`, `WAD_DONE`, `GFX_DONE`, `BOOT_DONE`). Results go to `ux0:data/jhc/perf.log` every 60 frames with no per-frame heap allocations. Release builds contain none of this code.
+
+### Boot Loading Screen (`vita/vitaboot.c`)
+
+`vglInitWithCustomThreshold` starts vitaGL's built-in animated splashscreen on its own thread. `vita_gl_init` calls `vita_boot_screen_show()` right after it:
+
+1. Loads `app0:/sce_sys/pic0.png` with `IMG_Load`, converts it to `SDL_PIXELFORMAT_ABGR8888`, and scales it to 960×544 if needed. If the VPK has no LiveArea art, it generates a dark crimson-to-charcoal gradient with "JUPITER HELL CLASSIC" instead.
+2. Draws a dark bottom bar with a 2 px accent line and "LOADING..." in a built-in 5×7 bitmap font (3× scale).
+3. Uploads the image as a temporary `GL_RGBA` texture and draws it as one full-screen fixed-function quad (`glOrtho(0, 960, 544, 0)`, top-left origin). The first `glClear` makes vitaGL signal its splash thread and wait for it to exit (vitaGL's own scene-start path), so there is no race. The quad is drawn and swapped 3 times so every display buffer holds the image.
+4. Calls `glFinish`, deletes the texture, frees the pixel buffer, and restores the GL state DRL expects (client arrays and `GL_TEXTURE_2D` off, texture unbound, identity matrices, clear colour `0,0,0,0`).
+
+DRL normally presents a frame in `TDRLIO.Initialize` and on every `LoadProgress` call during the WAD load. On Vita both calls are skipped (`drl-vita.patch`), so the loading screen stays up until the first real frame after `BOOT_DONE`. The code lives outside the generated `vitalibs.c`; `gen_symtab.py` only emits the call.
+
+### LiveArea Metadata
+
+`build.sh` writes `APP_VER=01.00` and `VERSION=01.00` into `param.sfo`, and `vita/template.xml` declares `format-ver="01.00"`. With these values the installer populates `ur0:appmeta/JHCV00001/livearea/contents/` (`bg0.png`, `gate.png`, `template.xml`) next to `icon0.png` and `pic0.png`.

@@ -131,7 +131,7 @@ Both patches isolate all Vita-specific code under `{$IFDEF VITA}` so native Linu
 
 ## Step 5: Generate LiveArea Artwork (Optional)
 
-No copyrighted store or game artwork is stored in this repository. To package `jhcvita.vpk` with a PS Vita Home Screen bubble icon, LiveArea background, start gate logo, and boot splash screen, run `vita/livearea.py` on the host before building:
+No copyrighted store or game artwork is stored in this repository. To package `jhcvita.vpk` with a PS Vita Home Screen bubble icon, LiveArea background, start gate logo, and launch splash, run `vita/livearea.py` on the host before building:
 
 ```bash
 python3 vita/livearea.py
@@ -144,7 +144,9 @@ This downloads the public Steam CDN store artwork for Jupiter Hell Classic (AppI
 - `icon0.png` (`128×128`, opaque 8-bit indexed — Home Screen bubble)
 - `bg0.png` (`840×500`, opaque 8-bit indexed — LiveArea background)
 - `gate.png` (`280×158`, 8-bit indexed with single transparent entry — LiveArea start gate)
-- `pic0.png` (`960×544`, opaque 8-bit indexed — launch splash screen)
+- `pic0.png` (`960×544`, opaque 8-bit indexed — launch splash screen; also the background of the in-game boot loading screen drawn by `vita/vitaboot.c`)
+
+`vita/template.xml` uses `format-ver="01.00"` and `build.sh` writes `APP_VER=01.00` / `VERSION=01.00` into `param.sfo`; with those values the LiveArea `bg0.png`, `gate.png`, and `template.xml` are installed into `ur0:appmeta/JHCV00001/livearea/contents/`.
 
 Subsequent runs skip regeneration when `vita/livearea/stamp.txt` matches the script and cached sources (pass `--force` to regenerate).
 
@@ -158,10 +160,10 @@ Run `vita/build.sh` inside the `fpc-vita` container:
 docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
 ```
 
-This compiles all ~127k lines of Pascal (`drl.pas` + `fpcvalkyrie` + required FPC FCL packages) with `ppcrossarm -Cn`, compiles `main.c`, `vitafs.c`, and `vitalibs.c` with `arm-vita-eabi-gcc`, links `drl.elf` with `-Wl,--defsym=__sce_headroom=0x10000`, and packages the VPK (automatically including `vita/livearea/{icon0,bg0,gate,pic0}.png` and `vita/template.xml` when generated):
+This compiles all ~127k lines of Pascal (`drl.pas` + `fpcvalkyrie` + required FPC FCL packages) with `ppcrossarm -Cn`, compiles `main.c`, `vitafs.c`, `vitalibs.c`, and `vitaboot.c` (plus `vitaprof.c` with `PROFILE=1`) with `arm-vita-eabi-gcc`, links `drl.elf` with `-Wl,--defsym=__sce_headroom=0x10000`, and packages the VPK (automatically including `vita/livearea/{icon0,bg0,gate,pic0}.png` and `vita/template.xml` when generated):
 
-- `vita/out/drl.elf` (~8.5 MB)
-- `vita/out/jhcvita.vpk` (~4.4 MB, `TITLE_ID=JHCV00001`)
+- `vita/out/drl.elf` (~8.6 MB)
+- `vita/out/jhcvita.vpk` (~4.8 MB with LiveArea art, `TITLE_ID=JHCV00001`)
 
 ### Build Options
 
@@ -171,6 +173,7 @@ This compiles all ~127k lines of Pascal (`drl.pas` + `fpcvalkyrie` + required FP
 | --- | --- | --- |
 | `MODE` | `gfx` (default), `headless` | `gfx` builds the full vitaGL + SDL3 graphics app. `headless` defines `-dVITA_HEADLESS` / `-DVITA_HEADLESS` and links without SDL3 or vitaGL (~3.8 MB ELF / ~1.7 MB VPK) for console/engine-boot verification. |
 | `USE_SDL3_MIXER` | `1` (default), `0` | Enables (`-DVITA_USE_SDL3_MIXER`) or disables linking `/w/sdl3mixer-vita/libSDL3_mixer.a` in `gfx` mode. |
+| `PROFILE` | `0` (default), `1` | `1` defines `-dVITA_PROFILE` / `-DVITA_PROFILE` and links `vitaprof.c`: a microsecond CPU/GPU/IO profiler with zero per-frame allocations that writes per-stage timings every 60 frames and boot phase marks (`BOOT_START` … `BOOT_DONE`) to `ux0:data/jhc/perf.log`. Release builds (`PROFILE=0`) contain no profiler code (`arm-vita-eabi-nm out/drl.elf \| grep -c vita_prof` prints `0`). |
 | `EXTRA_DEFS` | (empty by default) | Extra flags/defines forwarded to `ppcrossarm`. |
 
 Examples:
@@ -178,6 +181,9 @@ Examples:
 ```bash
 # Graphics build without SDL3_mixer audio
 docker run --rm -e USE_SDL3_MIXER=0 -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
+
+# Profiling build (writes ux0:data/jhc/perf.log)
+docker run --rm -e PROFILE=1 -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
 
 # Headless console/engine-boot build (no SDL3 / vitaGL)
 docker run --rm -e MODE=headless -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
@@ -194,6 +200,8 @@ docker run --rm -v "$PWD:/w" -w /w/vita fpc-vita python3 gen_symtab.py \
   --mixer-lib /w/sdl3mixer-vita/libSDL3_mixer.a \
   --output /w/vita/vitalibs.c
 ```
+
+`gen_symtab.py` also emits `vita_gl_init` / `vita_gl_swap`, which call the hand-written `vita/vitaboot.c` (`vita_boot_screen_show`) right after vitaGL starts, so regenerating never overwrites the boot screen.
 
 Expected symbol coverage printed by `gen_symtab.py`:
 

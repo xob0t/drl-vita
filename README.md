@@ -14,7 +14,7 @@ A PlayStation Vita port of **Jupiter Hell Classic** powered by the open-source *
 
 | Target | Result | Measured Performance & Memory |
 | --- | --- | --- |
-| **Real PS Vita hardware** | **Verified** — Boots cleanly into title screen, menus, native Vita IME, Callisto L1 gameplay, audio, and saves with zero crashes | **43–44 FPS** on title screen at `444/222/222/166 MHz`, **~22.5 MB** newlib heap used (`70.6 MB` free), `31 MB` user / `8 MB` CDRAM / `8 MB` PHYCONT OS headroom |
+| **Real PS Vita hardware** | **Verified** — Boots cleanly into title screen, menus, native Vita IME, Callisto L1 gameplay, audio, and saves with zero crashes | Locked **60 FPS** on the title screen, main menu, Callisto L1 exploration, combat, and inventory at `444/222/222/166 MHz`; **~23–33 s** cold boot to title (was ~57 s); **~22.5 MB** newlib heap used (`70.6 MB` free), `31 MB` user / `8 MB` CDRAM / `8 MB` PHYCONT OS headroom |
 | **Vita3K** | **Verified** — Full playthrough of title screen, class/difficulty selection, IME, Callisto L1 combat, inventory/equipment, audio, and Save & Quit | Locked **60 FPS**, 100% `runtime.log` parity with native Linux build, zero errors/warnings |
 
 ---
@@ -37,9 +37,15 @@ A PlayStation Vita port of **Jupiter Hell Classic** powered by the open-source *
 2. Transfer and install `jhcvita.vpk` (TITLE_ID **`JHCV00001`**) via VitaShell.
 3. Launch **Jupiter Hell Classic** from the LiveArea.
 
+While the game data loads, the port shows its own loading screen (the LiveArea `pic0.png` with a "LOADING..." bar) instead of vitaGL's stock splash.
+
 Saves and logs are written under `ux0:data/jhc/` (saves in `ux0:data/jhc/user/jhc/save`, engine logs in `ux0:data/jhc/runtime.log` and `ux0:data/jhc/stdout.log`).
 
 > **Note for Vita3K users:** Install `jhcvita.vpk` and place the same four files in Vita3K's `ux0/data/jhc/` directory.
+
+### Tile Size
+
+The map uses **1.5× tiles** by default on Vita (the `Automatic` setting). Change it in the in-game settings under **Tile size multiplier** (`Automatic`, `x1`, `x1.5`, `x2`, `x3`, `x4`).
 
 ---
 
@@ -90,7 +96,7 @@ Because the PS Vita lacks L2/R2 and clickable L3/R3 buttons, five dedicated game
 | Directory | Purpose |
 | --- | --- |
 | [`fpc-toolchain/`](fpc-toolchain/) | `Dockerfile`, `dockerignore`, and `fpc-vita.patch` to build the Free Pascal 3.2.4 `arm-embedded` cross-compiler Docker image on top of VitaSDK |
-| [`vita/`](vita/) | PS Vita build scripts, LiveArea art generator (`livearea.py` / `template.xml`), static symbol-table generator (`gen_symtab.py` / `vitalibs.c`), Pascal/C runtime shims (`vitart.pas`, `vitaos.pas`, `vitafs.c`, `main.c`), and patches (`drl-vita.patch`, `fpcvalkyrie-vita.patch`, `lua51-64bit-chunk.patch`) |
+| [`vita/`](vita/) | PS Vita build scripts, LiveArea art generator (`livearea.py` / `template.xml`), static symbol-table generator (`gen_symtab.py` / `vitalibs.c`), Pascal/C runtime shims (`vitart.pas`, `vitaos.pas`, `vitafs.c`, `main.c`), boot loading screen (`vitaboot.c`), opt-in profiler (`vitaprof.c` / `vitaprof.h` / `vitaprof.pas`), and patches (`drl-vita.patch`, `fpcvalkyrie-vita.patch`, `lua51-64bit-chunk.patch`) |
 | [`hello/`](hello/) | Standalone 38-test Free Pascal RTL, hard-float ABI, and Vita file I/O verification VPK (`FPCV00001`) |
 | [`native/`](native/) | Native Linux x86_64 DRL build container, WAD inspector (`vdfls.py`), and GDB helper (`err.gdb`) for verifying engine/data compatibility |
 | [`docs/`](docs/) | Step-by-step build instructions ([`BUILDING.md`](docs/BUILDING.md)) and deep technical architecture notes ([`ARCHITECTURE.md`](docs/ARCHITECTURE.md)) |
@@ -117,6 +123,8 @@ See **[`docs/BUILDING.md`](docs/BUILDING.md)** for the complete, copy-pasteable 
 - **64-bit Lua 5.1 bytecode on 32-bit ARM**: Patched PUC Lua 5.1.5 (`lundump.c`) reads 64-bit `size_t` headers and string lengths directly from the PC WADs without re-packaging game data.
 - **Zero-`dlopen` Static Symbol Tables**: `vita/gen_symtab.py` generates sorted O(log N) binary-search tables in `vita/vitalibs.c` for SDL3 (`274/274`), SDL3_image (`15/15`), SDL3_mixer (`84/84`), and vitaGL (`168` direct + shims).
 - **Native Cg vitaGL Renderer**: All 14 shaders compiled directly as Cg via `GL_CG_VERTEX_SHADER_EXT` / `GL_CG_FRAGMENT_SHADER_EXT`, replacing OpenGL 3.3 features absent from vitaGL (`usamplerBuffer` → 2D RGBA8 3-band console texture, `sampler3D` → 256×16 2D strip trilinear LUT, MRT → single-pass sprites, `GL_INT` → `GL_FLOAT` conversion).
+- **60 FPS on Real Hardware**: Native 960×544 rendering straight to the default framebuffer (1280×720 logical layout), console quads batched for non-empty cells and rebuilt only when cells change, `SpriteMap` viewport culling with a cached light map, early `discard` in the sprite shaders, `Sleep(0)` frame pacing on VSync, and 64 KiB buffered WAD reads for faster boot. A `PROFILE=1` build adds an on-device microsecond profiler (`ux0:data/jhc/perf.log`).
+- **Custom Boot Screen**: `vita/vitaboot.c` replaces vitaGL's built-in splash with `pic0.png` plus a "LOADING..." bar (or a generated title card when the VPK has no LiveArea art) for the whole boot.
 - **Zero-Idle-RAM OGG Streaming & Real-Hardware Fixes**: Pure-C 16 KiB buffered WAD slice streaming (`vita_sdl_io_from_file_slice`) keeps SDL3's audio thread out of Pascal TLS, and unpacked particle/sound records prevent Cortex-A9 VFP `vldr` alignment faults.
 
 For full implementation details, see **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)**.
@@ -126,9 +134,8 @@ For full implementation details, see **[`docs/ARCHITECTURE.md`](docs/ARCHITECTUR
 ## Known Limitations & Roadmap
 
 - **Engine / Data Version Matching**: This build targets DRL `0_10_12` (Jupiter Hell Classic `EA DEMO 0.14D`). Future JHC updates that bump the engine version will require rebasing `vita/drl-vita.patch` and `vita/fpcvalkyrie-vita.patch` onto the corresponding upstream tags.
-- **SGX543 GPU Fillrate Optimization**: Currently renders to a 1280×720 virtual FBO and hardware-blits down to 960×544 (`43–44 FPS` on the title screen on real hardware). Rendering natively at 960×544 or optimizing the console/post shaders is planned to reach locked 60 FPS on physical hardware.
-- **Single-Pass Rendering (No Bloom)**: Emissive glow/bloom (`FGlow`) is disabled by default because vitaGL does not support MRT (`glDrawBuffers`). An optional two-pass bloom mode may be explored after fillrate optimization.
-- **LiveArea Artwork**: No copyrighted artwork is committed to this repository. Run `python3 vita/livearea.py` before `vita/build.sh` to fetch public Steam store art (AppID `3126530`) into gitignored `vita/livearea/` and pack `icon0.png`, `bg0.png`, `gate.png`, `pic0.png`, and `template.xml` into `jhcvita.vpk`.
+- **Single-Pass Rendering (No Bloom)**: Emissive glow/bloom (`FGlow`) is disabled by default because vitaGL does not support MRT (`glDrawBuffers`). An optional two-pass bloom mode may be explored later.
+- **LiveArea Artwork**: No copyrighted artwork is committed to this repository. Run `python3 vita/livearea.py` before `vita/build.sh` to fetch public Steam store art (AppID `3126530`) into gitignored `vita/livearea/` and pack `icon0.png`, `bg0.png`, `gate.png`, `pic0.png`, and `template.xml` into `jhcvita.vpk`. Without it the VPK installs with a default bubble and the boot screen falls back to a generated title card.
 
 ---
 
