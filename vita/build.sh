@@ -14,7 +14,18 @@ P=/build/fpcsrc/packages
 
 MODE="${MODE:-gfx}"
 USE_SDL3_MIXER="${USE_SDL3_MIXER:-1}"
+PROFILE="${PROFILE:-0}"
 EXTRA_DEFS="${EXTRA_DEFS:-}"
+
+if [ "$PROFILE" = "1" ]; then
+  PPC_PROF_DEFS="-dVITA_PROFILE"
+  CC_PROF_DEFS="-DVITA_PROFILE"
+  PROF_OBJ="out/vitaprof.o"
+else
+  PPC_PROF_DEFS=""
+  CC_PROF_DEFS=""
+  PROF_OBJ=""
+fi
 
 case "$MODE" in
   headless)
@@ -53,23 +64,27 @@ PK="-Fu$P/rtl-objpas/src/inc -Fi$P/rtl-objpas/src/inc -Fu$P/fcl-base/src -Fi$P/f
 
 rm -rf out && mkdir -p out/u
 
-echo "=== Compiling DRL (MODE=$MODE, Pascal -> ARM .o) ==="
-$PPC $OPT $PK -dVITA $PPC_MODE_DEFS $EXTRA_DEFS \
+echo "=== Compiling DRL (MODE=$MODE, PROFILE=$PROFILE, Pascal -> ARM .o) ==="
+$PPC $OPT $PK -dVITA $PPC_MODE_DEFS $PPC_PROF_DEFS $EXTRA_DEFS \
   -Fu/w/vita \
   -Fu/w/fpcvalkyrie-jhc/src -Fu/w/fpcvalkyrie-jhc/libs \
   -Fu/w/drl-jhc/src -Fi/w/drl-jhc/src \
   -FUout/u -FEout/u -ve \
   /w/drl-jhc/src/drl.pas
 
-echo "=== Compiling Vita C shim (MODE=$MODE) ==="
-arm-vita-eabi-gcc -c -O2 -Wall -o out/main.o main.c
-arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitafs.o vitafs.c
-arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitalibs.o vitalibs.c
+echo "=== Compiling Vita C shim (MODE=$MODE, PROFILE=$PROFILE) ==="
+arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/main.o main.c
+arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS $CC_PROF_DEFS -o out/vitafs.o vitafs.c
+arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS $CC_PROF_DEFS -o out/vitalibs.o vitalibs.c
+arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitaboot.o vitaboot.c
+if [ "$PROFILE" = "1" ]; then
+  arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/vitaprof.o vitaprof.c
+fi
 
-echo "=== Linking drl.elf (MODE=$MODE) ==="
+echo "=== Linking drl.elf (MODE=$MODE, PROFILE=$PROFILE) ==="
 RTL_OBJS="$(ls $RTL/rtl/*.o | grep -v allwinner_a20) $(ls $RTL/rtl-extra/*.o 2>/dev/null || true)"
 arm-vita-eabi-gcc -Wl,-q -Wl,--gc-sections -Wl,--defsym=__sce_headroom=0x10000 -o out/drl.elf \
-  out/main.o out/vitafs.o out/vitalibs.o \
+  out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o $PROF_OBJ \
   out/u/*.o \
   $RTL_OBJS \
   /w/lua-vita/liblua5.1.a \
@@ -78,7 +93,7 @@ arm-vita-eabi-gcc -Wl,-q -Wl,--gc-sections -Wl,--defsym=__sce_headroom=0x10000 -
 echo "=== Packaging VPK ==="
 vita-elf-create out/drl.elf out/drl.velf
 vita-make-fself -s out/drl.velf out/eboot.bin
-vita-mksfoex -s TITLE_ID=JHCV00001 "Jupiter Hell Classic" out/param.sfo
+vita-mksfoex -s TITLE_ID=JHCV00001 -s APP_VER=01.00 -s VERSION=01.00 "Jupiter Hell Classic" out/param.sfo
 if [ -f livearea/icon0.png ] && [ -f livearea/bg0.png ] && \
    [ -f livearea/gate.png ] && [ -f livearea/pic0.png ] && \
    [ -f template.xml ]; then

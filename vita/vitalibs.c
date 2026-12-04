@@ -55,6 +55,9 @@ static int has_substr_ci(const char *hay, const char *needle) {
 #include <psp2/power.h>
 #include <malloc.h>
 #include <stdio.h>
+#ifdef VITA_PROFILE
+#include "vitaprof.h"
+#endif
 
 static void *sym_lookup(const vita_sym_t *table, size_t count, const char *sym) {
     size_t lo = 0, hi = count;
@@ -101,6 +104,9 @@ extern void glEnable(unsigned int cap);
 extern void glDisable(unsigned int cap);
 extern unsigned char glIsEnabled(unsigned int cap);
 
+// Boot loading screen (vitaboot.c); replaces vitaGL's built-in splashscreen.
+extern void vita_boot_screen_show(void);
+
 // VitaGL lifecycle helpers for vsdlio.pas (VitaSDK's libSDL3.a has no GL backend).
 static int g_vita_gl_inited = 0;
 
@@ -138,6 +144,7 @@ int vita_gl_init(int width, int height) {
         SCE_GXM_MULTISAMPLE_NONE);
     g_vita_gl_inited = 1;
     sceClibPrintf("[vitalibs] vitaGL initialized (%dx%d, clamped=%u)\n", width, height, (unsigned)clamped);
+    vita_boot_screen_show();
     return 1;
 }
 
@@ -198,11 +205,23 @@ static void vita_maybe_capture_shot(void) {
 
 void vita_gl_swap(void) {
     if (g_vita_gl_inited) {
+#ifdef VITA_PROFILE
+        vita_prof_begin(VPROF_VGL_SWAP);
+#endif
         unsigned char has_dialog =
             (sceImeDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING) ? 1 : 0;
         vglSwapBuffers(has_dialog);
+#ifdef VITA_PROFILE
+        vita_prof_end(VPROF_VGL_SWAP);
+#endif
         if ((++g_vita_swap_count & 31u) == 0u) {
+#ifdef VITA_PROFILE
+            vita_prof_begin(VPROF_CAP_STAT);
+#endif
             vita_maybe_capture_shot();
+#ifdef VITA_PROFILE
+            vita_prof_end(VPROF_CAP_STAT);
+#endif
         }
     }
 }
@@ -263,6 +282,167 @@ static void vita_gl_stub_glTexBuffer(unsigned int target, unsigned int internalf
 static void *vita_gl_get_proc_address(const char *name);
 
 // ---------------------------------------------------------------------------
+// Direct 960x544 FBO 0 viewport/scissor scaling (from 1280x720 logical coords)
+// ---------------------------------------------------------------------------
+#define VITA_LOGICAL_W 1280
+#define VITA_LOGICAL_H 720
+#define VITA_PHYS_W    960
+#define VITA_PHYS_H    544
+#ifndef GL_FRAMEBUFFER
+#define GL_FRAMEBUFFER      0x8D40u
+#endif
+#ifndef GL_DRAW_FRAMEBUFFER
+#define GL_DRAW_FRAMEBUFFER 0x8CA9u
+#endif
+
+extern void glBindFramebuffer(unsigned int target, unsigned int framebuffer);
+extern void glViewport(int x, int y, int width, int height);
+extern void glScissor(int x, int y, int width, int height);
+
+static unsigned int s_bound_draw_fbo = 0;
+
+static void vita_gl_wrap_glBindFramebuffer(unsigned int target, unsigned int framebuffer) {
+    if (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER) {
+        s_bound_draw_fbo = framebuffer;
+    }
+#ifdef VITA_PROFILE
+    vita_prof_inc_fbo();
+#endif
+    glBindFramebuffer(target, framebuffer);
+}
+
+static void vita_gl_wrap_glViewport(int x, int y, int width, int height) {
+    if (s_bound_draw_fbo == 0) {
+        x = (x * VITA_PHYS_W) / VITA_LOGICAL_W;
+        y = (y * VITA_PHYS_H) / VITA_LOGICAL_H;
+        if (width > 0) {
+            width = (width * VITA_PHYS_W) / VITA_LOGICAL_W;
+            if (width < 1) width = 1;
+        }
+        if (height > 0) {
+            height = (height * VITA_PHYS_H) / VITA_LOGICAL_H;
+            if (height < 1) height = 1;
+        }
+    }
+    glViewport(x, y, width, height);
+}
+
+static void vita_gl_wrap_glScissor(int x, int y, int width, int height) {
+    if (s_bound_draw_fbo == 0) {
+        x = (x * VITA_PHYS_W) / VITA_LOGICAL_W;
+        y = (y * VITA_PHYS_H) / VITA_LOGICAL_H;
+        if (width > 0) {
+            width = (width * VITA_PHYS_W) / VITA_LOGICAL_W;
+            if (width < 1) width = 1;
+        }
+        if (height > 0) {
+            height = (height * VITA_PHYS_H) / VITA_LOGICAL_H;
+            if (height < 1) height = 1;
+        }
+    }
+    glScissor(x, y, width, height);
+}
+
+#ifdef VITA_PROFILE
+// ---------------------------------------------------------------------------
+// Opt-in GL / SDL3 profiler wrappers (-DVITA_PROFILE)
+// ---------------------------------------------------------------------------
+extern void SDL_Delay(uint32_t ms);
+extern void glDrawArrays(unsigned int mode, int first, int count);
+extern void glBufferData(unsigned int target, int size, const void *data, unsigned int usage);
+extern void glBufferSubData(unsigned int target, ptrdiff_t offset, ptrdiff_t size, const void *data);
+extern void glTexSubImage2D(unsigned int target, int level, int xoffset, int yoffset,
+                            int width, int height, unsigned int format, unsigned int type,
+                            const void *pixels);
+extern void glBlitFramebuffer(int srcX0, int srcY0, int srcX1, int srcY1,
+                              int dstX0, int dstY0, int dstX1, int dstY1,
+                              unsigned int mask, unsigned int filter);
+extern void glClear(unsigned int mask);
+extern void glUseProgram(unsigned int program);
+extern void glVertexAttribPointer(unsigned int index, int size, unsigned int type,
+                                  unsigned char normalized, int stride, const void *pointer);
+
+static void vita_prof_SDL_Delay(uint32_t ms) {
+    uint64_t t0 = vita_prof_now_us();
+    SDL_Delay(ms);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_sleep((t1 >= t0) ? (t1 - t0) : 0u);
+}
+
+static void vita_prof_glDrawArrays(unsigned int mode, int first, int count) {
+    uint64_t t0 = vita_prof_now_us();
+    glDrawArrays(mode, first, count);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_draw(count > 0 ? (uint32_t)count : 0u, (t1 >= t0) ? (t1 - t0) : 0u);
+}
+
+static void vita_prof_glBufferData(unsigned int target, int size, const void *data, unsigned int usage) {
+    uint64_t t0 = vita_prof_now_us();
+    glBufferData(target, size, data, usage);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_buf(size > 0 ? (uint32_t)size : 0u, (t1 >= t0) ? (t1 - t0) : 0u);
+}
+
+static void vita_prof_glBufferSubData(unsigned int target, ptrdiff_t offset, ptrdiff_t size, const void *data) {
+    uint64_t t0 = vita_prof_now_us();
+    glBufferSubData(target, offset, size, data);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_buf(size > 0 ? (uint32_t)size : 0u, (t1 >= t0) ? (t1 - t0) : 0u);
+}
+
+static uint32_t vita_prof_bpp(unsigned int format, unsigned int type) {
+    if (type == 0x8363u || type == 0x8033u || type == 0x8034u) return 2u;
+    switch (format) {
+        case 0x1908u: return 4u; // GL_RGBA
+        case 0x1907u: return 3u; // GL_RGB
+        case 0x190Au: return 2u; // GL_LUMINANCE_ALPHA
+        case 0x1906u:            // GL_ALPHA
+        case 0x1909u:            // GL_LUMINANCE
+        case 0x1903u: return 1u; // GL_RED
+        default:      return 4u;
+    }
+}
+
+static void vita_prof_glTexSubImage2D(unsigned int target, int level, int xoffset, int yoffset,
+                                      int width, int height, unsigned int format, unsigned int type,
+                                      const void *pixels) {
+    uint64_t t0 = vita_prof_now_us();
+    glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels);
+    uint64_t t1 = vita_prof_now_us();
+    uint32_t bytes = (width > 0 && height > 0)
+        ? (uint32_t)width * (uint32_t)height * vita_prof_bpp(format, type) : 0u;
+    vita_prof_add_tex(bytes, (t1 >= t0) ? (t1 - t0) : 0u);
+}
+
+static void vita_prof_glBlitFramebuffer(int srcX0, int srcY0, int srcX1, int srcY1,
+                                        int dstX0, int dstY0, int dstX1, int dstY1,
+                                        unsigned int mask, unsigned int filter) {
+    uint64_t t0 = vita_prof_now_us();
+    glBlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_blit((t1 >= t0) ? (t1 - t0) : 0u);
+}
+
+static void vita_prof_glClear(unsigned int mask) {
+    uint64_t t0 = vita_prof_now_us();
+    glClear(mask);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_clear((t1 >= t0) ? (t1 - t0) : 0u);
+}
+
+static void vita_prof_glUseProgram(unsigned int program) {
+    vita_prof_inc_prog();
+    glUseProgram(program);
+}
+
+static void vita_prof_glVertexAttribPointer(unsigned int index, int size, unsigned int type,
+                                            unsigned char normalized, int stride, const void *pointer) {
+    vita_prof_inc_attrib();
+    glVertexAttribPointer(index, size, type, normalized, stride, pointer);
+}
+#endif // VITA_PROFILE
+
+// ---------------------------------------------------------------------------
 // Handle 1: SDL3 (274/274 symbols in libSDL3.a)
 // ---------------------------------------------------------------------------
 extern void SDL_AddEventWatch(void);
@@ -287,7 +467,9 @@ extern void SDL_CreateSystemCursor(void);
 extern void SDL_CreateWindow(void);
 extern void SDL_CreateWindowWithProperties(void);
 extern void SDL_CursorVisible(void);
+#ifndef VITA_PROFILE
 extern void SDL_Delay(void);
+#endif
 extern void SDL_DelayNS(void);
 extern void SDL_DelayPrecise(void);
 extern void SDL_DestroyCursor(void);
@@ -563,7 +745,11 @@ static const vita_sym_t kSDL3Table[] = {
     { "SDL_CreateWindow", (void *)(uintptr_t)&SDL_CreateWindow },
     { "SDL_CreateWindowWithProperties", (void *)(uintptr_t)&SDL_CreateWindowWithProperties },
     { "SDL_CursorVisible", (void *)(uintptr_t)&SDL_CursorVisible },
+#ifdef VITA_PROFILE
+    { "SDL_Delay", (void *)(uintptr_t)&vita_prof_SDL_Delay }, // prof wrapper
+#else
     { "SDL_Delay", (void *)(uintptr_t)&SDL_Delay },
+#endif
     { "SDL_DelayNS", (void *)(uintptr_t)&SDL_DelayNS },
     { "SDL_DelayPrecise", (void *)(uintptr_t)&SDL_DelayPrecise },
     { "SDL_DestroyCursor", (void *)(uintptr_t)&SDL_DestroyCursor },
@@ -864,7 +1050,6 @@ extern void glBindAttribLocation(void);
 extern void glBindBuffer(void);
 extern void glBindBufferBase(void);
 extern void glBindBufferRange(void);
-extern void glBindFramebuffer(void);
 extern void glBindRenderbuffer(void);
 extern void glBindSampler(void);
 extern void glBindTexture(void);
@@ -873,11 +1058,19 @@ extern void glBlendEquation(void);
 extern void glBlendEquationSeparate(void);
 extern void glBlendFunc(void);
 extern void glBlendFuncSeparate(void);
+#ifndef VITA_PROFILE
 extern void glBlitFramebuffer(void);
+#endif
+#ifndef VITA_PROFILE
 extern void glBufferData(void);
+#endif
+#ifndef VITA_PROFILE
 extern void glBufferSubData(void);
+#endif
 extern void glCheckFramebufferStatus(void);
+#ifndef VITA_PROFILE
 extern void glClear(void);
+#endif
 extern void glClearColor(void);
 extern void glClearDepth(void);
 extern void glClearStencil(void);
@@ -904,7 +1097,9 @@ extern void glDepthFunc(void);
 extern void glDepthMask(void);
 extern void glDepthRange(void);
 extern void glDisableVertexAttribArray(void);
+#ifndef VITA_PROFILE
 extern void glDrawArrays(void);
+#endif
 extern void glDrawArraysInstanced(void);
 extern void glDrawElements(void);
 extern void glDrawElementsBaseVertex(void);
@@ -973,7 +1168,6 @@ extern void glReadPixels(void);
 extern void glRenderbufferStorage(void);
 extern void glSamplerParameterf(void);
 extern void glSamplerParameteri(void);
-extern void glScissor(void);
 extern void glShaderSource(void);
 extern void glStencilFunc(void);
 extern void glStencilFuncSeparate(void);
@@ -987,7 +1181,9 @@ extern void glTexParameterf(void);
 extern void glTexParameteri(void);
 extern void glTexParameteriv(void);
 extern void glTexSubImage1D(void);
+#ifndef VITA_PROFILE
 extern void glTexSubImage2D(void);
+#endif
 extern void glUniform1f(void);
 extern void glUniform1fv(void);
 extern void glUniform1i(void);
@@ -1009,7 +1205,9 @@ extern void glUniformMatrix2fv(void);
 extern void glUniformMatrix3fv(void);
 extern void glUniformMatrix4fv(void);
 extern void glUnmapBuffer(void);
+#ifndef VITA_PROFILE
 extern void glUseProgram(void);
+#endif
 extern void glVertexAttrib1f(void);
 extern void glVertexAttrib1fv(void);
 extern void glVertexAttrib2f(void);
@@ -1019,8 +1217,9 @@ extern void glVertexAttrib3fv(void);
 extern void glVertexAttrib4f(void);
 extern void glVertexAttrib4fv(void);
 extern void glVertexAttribDivisor(void);
+#ifndef VITA_PROFILE
 extern void glVertexAttribPointer(void);
-extern void glViewport(void);
+#endif
 
 static const vita_sym_t kGLTable[] = {
     { "glActiveTexture", (void *)(uintptr_t)&glActiveTexture },
@@ -1034,7 +1233,7 @@ static const vita_sym_t kGLTable[] = {
     { "glBindBufferRange", (void *)(uintptr_t)&glBindBufferRange },
     { "glBindFragDataLocation", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glBindFragDataLocationIndexed", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
-    { "glBindFramebuffer", (void *)(uintptr_t)&glBindFramebuffer },
+    { "glBindFramebuffer", (void *)(uintptr_t)&vita_gl_wrap_glBindFramebuffer }, // FBO tracker + prof wrapper
     { "glBindRenderbuffer", (void *)(uintptr_t)&glBindRenderbuffer },
     { "glBindSampler", (void *)(uintptr_t)&glBindSampler },
     { "glBindTexture", (void *)(uintptr_t)&glBindTexture },
@@ -1044,12 +1243,28 @@ static const vita_sym_t kGLTable[] = {
     { "glBlendEquationSeparate", (void *)(uintptr_t)&glBlendEquationSeparate },
     { "glBlendFunc", (void *)(uintptr_t)&glBlendFunc },
     { "glBlendFuncSeparate", (void *)(uintptr_t)&glBlendFuncSeparate },
+#ifdef VITA_PROFILE
+    { "glBlitFramebuffer", (void *)(uintptr_t)&vita_prof_glBlitFramebuffer }, // prof wrapper
+#else
     { "glBlitFramebuffer", (void *)(uintptr_t)&glBlitFramebuffer },
+#endif
+#ifdef VITA_PROFILE
+    { "glBufferData", (void *)(uintptr_t)&vita_prof_glBufferData }, // prof wrapper
+#else
     { "glBufferData", (void *)(uintptr_t)&glBufferData },
+#endif
+#ifdef VITA_PROFILE
+    { "glBufferSubData", (void *)(uintptr_t)&vita_prof_glBufferSubData }, // prof wrapper
+#else
     { "glBufferSubData", (void *)(uintptr_t)&glBufferSubData },
+#endif
     { "glCheckFramebufferStatus", (void *)(uintptr_t)&glCheckFramebufferStatus },
     { "glClampColor", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
+#ifdef VITA_PROFILE
+    { "glClear", (void *)(uintptr_t)&vita_prof_glClear }, // prof wrapper
+#else
     { "glClear", (void *)(uintptr_t)&glClear },
+#endif
     { "glClearBufferfi", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glClearBufferfv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glClearBufferiv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
@@ -1093,7 +1308,11 @@ static const vita_sym_t kGLTable[] = {
     { "glDisable", (void *)(uintptr_t)&glDisable },
     { "glDisableVertexAttribArray", (void *)(uintptr_t)&glDisableVertexAttribArray },
     { "glDisablei", (void *)(uintptr_t)&vita_gl_shim_glDisablei }, // shim -> glDisable when index == 0
+#ifdef VITA_PROFILE
+    { "glDrawArrays", (void *)(uintptr_t)&vita_prof_glDrawArrays }, // prof wrapper
+#else
     { "glDrawArrays", (void *)(uintptr_t)&glDrawArrays },
+#endif
     { "glDrawArraysInstanced", (void *)(uintptr_t)&glDrawArraysInstanced },
     { "glDrawBuffer", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glDrawBuffers", (void *)(uintptr_t)&vita_gl_stub_glDrawBuffers }, // logged stub (no MRT in vitaGL)
@@ -1238,7 +1457,7 @@ static const vita_sym_t kGLTable[] = {
     { "glSamplerParameterfv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glSamplerParameteri", (void *)(uintptr_t)&glSamplerParameteri },
     { "glSamplerParameteriv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
-    { "glScissor", (void *)(uintptr_t)&glScissor },
+    { "glScissor", (void *)(uintptr_t)&vita_gl_wrap_glScissor }, // FBO 0 logical->phys wrapper
     { "glShaderSource", (void *)(uintptr_t)&glShaderSource },
     { "glStencilFunc", (void *)(uintptr_t)&glStencilFunc },
     { "glStencilFuncSeparate", (void *)(uintptr_t)&glStencilFuncSeparate },
@@ -1259,7 +1478,11 @@ static const vita_sym_t kGLTable[] = {
     { "glTexParameteri", (void *)(uintptr_t)&glTexParameteri },
     { "glTexParameteriv", (void *)(uintptr_t)&glTexParameteriv },
     { "glTexSubImage1D", (void *)(uintptr_t)&glTexSubImage1D },
+#ifdef VITA_PROFILE
+    { "glTexSubImage2D", (void *)(uintptr_t)&vita_prof_glTexSubImage2D }, // prof wrapper
+#else
     { "glTexSubImage2D", (void *)(uintptr_t)&glTexSubImage2D },
+#endif
     { "glTexSubImage3D", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glTransformFeedbackVaryings", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glUniform1f", (void *)(uintptr_t)&glUniform1f },
@@ -1297,7 +1520,11 @@ static const vita_sym_t kGLTable[] = {
     { "glUniformMatrix4x2fv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glUniformMatrix4x3fv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glUnmapBuffer", (void *)(uintptr_t)&glUnmapBuffer },
+#ifdef VITA_PROFILE
+    { "glUseProgram", (void *)(uintptr_t)&vita_prof_glUseProgram }, // prof wrapper
+#else
     { "glUseProgram", (void *)(uintptr_t)&glUseProgram },
+#endif
     { "glValidateProgram", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glVertexAttrib1d", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glVertexAttrib1dv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
@@ -1365,8 +1592,12 @@ static const vita_sym_t kGLTable[] = {
     { "glVertexAttribP3uiv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glVertexAttribP4ui", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "glVertexAttribP4uiv", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
+#ifdef VITA_PROFILE
+    { "glVertexAttribPointer", (void *)(uintptr_t)&vita_prof_glVertexAttribPointer }, // prof wrapper
+#else
     { "glVertexAttribPointer", (void *)(uintptr_t)&glVertexAttribPointer },
-    { "glViewport", (void *)(uintptr_t)&glViewport },
+#endif
+    { "glViewport", (void *)(uintptr_t)&vita_gl_wrap_glViewport }, // FBO 0 logical->phys wrapper
     { "glWaitSync", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "vglGetProcAddress", (void *)(uintptr_t)&vita_gl_get_proc_address }, // wrapper
 };

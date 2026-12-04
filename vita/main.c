@@ -1,6 +1,9 @@
 // C entry point and Vita runtime config for DRL (Free Pascal arm-embedded).
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/clib.h>
+#ifdef VITA_PROFILE
+#include "vitaprof.h"
+#endif
 
 // Give main thread a generous 4 MB stack for Pascal + Lua recursion.
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
@@ -13,6 +16,9 @@ char _stack_top[4];
 
 // Called by Halt / end of program (System_exit).
 void _haltproc(void) {
+#ifdef VITA_PROFILE
+    vita_prof_flush();
+#endif
     sceClibPrintf("[jhcvita] _haltproc: exiting cleanly\n");
     sceKernelExitProcess(0);
     for (;;) {}

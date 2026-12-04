@@ -11,10 +11,72 @@ index 2b85aade..f61a4f62 100644
    {$IFDEF HEAPTRACE}heaptrc,{$ENDIF}
    vapp, drlapplication;
 diff --git a/src/drlapplication.pas b/src/drlapplication.pas
-index 1589eb2b..132efa87 100644
+index 1589eb2b..8e4136cd 100644
 --- a/src/drlapplication.pas
 +++ b/src/drlapplication.pas
-@@ -457,6 +457,15 @@ begin
+@@ -99,7 +99,7 @@ implementation
+ 
+ uses {$IFDEF WINDOWS}windows,{$ENDIF}
+      {$IFDEF WINDOWS}vos,{$ENDIF} vdebug, vlog, vluastate, vluastore,
+-     dfmap, drlconfiguration, drlgfxio, drlhooks, drllua, drltextio, drlworkshop;
++     dfmap, drlconfiguration, drlgfxio, drlhooks, drllua, drltextio, drlworkshop{$IFDEF VITA_PROFILE}, vitaprof{$ENDIF};
+ 
+ type TDRLConfigurationState = class( TDRLConfiguration )
+   private
+@@ -289,6 +289,7 @@ begin
+   IO.LoadStart;
+   FDataLoaded := True;
+   IO.Configure(Config, True);
++  {$IFDEF VITA_PROFILE}VProfMark('AUDIO_DONE');{$ENDIF}
+   FSessionHooks := [];
+   FHelp := THelp.Create;
+   Result := True;
+@@ -298,6 +299,7 @@ end;
+ // presentation data and attach the initial level.
+ procedure TDRLRuntime.InitializeGameData;
+ begin
++  {$IFDEF VITA_PROFILE}VProfMark('BOOT_READY');{$ENDIF}
+   FSession.Context.BindLua( FLua );
+   TDRLLua( FLua ).BindNodeContext( FSession.Context );
+   FData.RegisterLuaAPI( FLua );
+@@ -307,7 +309,9 @@ begin
+   // Natives register before scripts run: the core module guards globals.
+   FHOF := THOF.Create( FLua, Paths );
+   FHOF.RegisterLuaAPI( FLua );
++  {$IFDEF VITA_PROFILE}VProfMark('RANK_DONE');{$ENDIF}
+   TDRLLua( FLua ).ReadWad( IO, FHelp, FModErrors );
++  {$IFDEF VITA_PROFILE}VProfMark('WAD_DONE');{$ENDIF}
+   FData.LoadRules( FLua );
+   if GodMode then RegisterDebugConsole( VKEY_F1 );
+   FLua.CallDefaultResult := True;
+@@ -315,15 +319,18 @@ begin
+   SafeCallModuleHook(Hook_OnLoad, []);
+   IO.Reconfigure(Config);
+   IO.PrepareGraphics;
++  {$IFDEF VITA_PROFILE}VProfMark('GFX_DONE');{$ENDIF}
+ 
+   if GodMode and FileExists(Paths.WritePath + 'god.lua') then
+     FLua.LoadFile(Paths.WritePath + 'god.lua');
+   FSession.InitializeLevel;
++  {$IFDEF VITA_PROFILE}VProfMark('LEVEL_INIT_DONE');{$ENDIF}
+ 
+   IO.LoadEngineSprites( FLua );
+ 
+   FSession.SetSessionHooks( FSessionHooks );
+   IO.LoadStop;
++  {$IFDEF VITA_PROFILE}VProfMark('BOOT_DONE');{$ENDIF}
+ end;
+ 
+ // One loaded generation can serve one or more playthrough sessions.
+@@ -439,6 +446,7 @@ end;
+ 
+ procedure TDRLApplication.BeforeConfiguration( var aPaths : TGamePaths );
+ begin
++  {$IFDEF VITA_PROFILE}VProfMark('BOOT_START');{$ENDIF}
+   {$IFDEF WINDOWS}
+   ConsoleTitle := Self.Title;
+   SetConsoleTitle(PChar(ConsoleTitle));
+@@ -457,6 +465,15 @@ begin
    ForceWindowed := HasOption('windowed');
    ForceGraphics := HasOption('graphics');
    ForceConsole  := HasOption('console');
@@ -30,7 +92,18 @@ index 1589eb2b..132efa87 100644
  
    if ForceGraphics then GraphicsVersion := True;
    if ForceConsole then GraphicsVersion := False;
-@@ -498,8 +507,12 @@ end;
+@@ -488,6 +505,10 @@ procedure TDRLApplication.ApplyOptions;
+ begin
+   if HasOption('name') then
+     ForcePlayerName := GetOptionValue('name');
++  {$IFDEF VITA_PROFILE}
++  if ForcePlayerName = '' then
++    ForcePlayerName := 'Prof';
++  {$ENDIF}
+   if HasOption('module') then
+     FCoreModuleID := GetOptionValue('module');
+   if HasOption('modules-file') then
+@@ -498,8 +519,12 @@ end;
  
  procedure TDRLApplication.BeforeDiagnostics;
  begin
@@ -111,7 +184,7 @@ index 9f615fe1..29e02be6 100644
        end
        else if iEntry.IsMusic then iEntry.Asset := FAudio.Load(iEntry.Root+iEntry.FileName, auMusic)
 diff --git a/src/drlbase.pas b/src/drlbase.pas
-index 4267ddd1..88d96f07 100644
+index 4267ddd1..5c1c3f60 100644
 --- a/src/drlbase.pas
 +++ b/src/drlbase.pas
 @@ -205,7 +205,7 @@ type TDRLSession = class(TVObject)
@@ -208,6 +281,18 @@ index 4267ddd1..88d96f07 100644
        else if FPadMoved then Exit( MoveTargetEvent( FTargeting.List.Current + NewCoord2D( 1, 0 ) ) );
      CONTROLLER_MODIFIER_RUN,
      CONTROLLER_MODIFIER_ALT : ;
+@@ -1796,7 +1828,11 @@ begin
+         FIO.FullUpdate;
+         HandlePlayerViewSwap;
+         FLastFrameTime := FIO.Driver.GetMs;
++        {$IFDEF VITA}
++        FIO.Driver.Sleep(0);
++        {$ELSE}
+         FIO.Driver.Sleep(10);
++        {$ENDIF}
+       end;
+       if not ContinuePlaying then Break;
+       if ( FQueueCommand.Command <> COMMAND_NONE ) or FIO.MsgPending then Continue;
 diff --git a/src/drlcontrollerbindings.pas b/src/drlcontrollerbindings.pas
 index 8e0c9b6f..b8024b2d 100644
 --- a/src/drlcontrollerbindings.pas
@@ -232,10 +317,33 @@ index 8e0c9b6f..b8024b2d 100644
  
  function IsControllerButton( aButton : TIOPadButton ) : Boolean;
 diff --git a/src/drlgfxio.pas b/src/drlgfxio.pas
-index 6b82f789..bf9d68b8 100644
+index 6b82f789..18a6bf81 100644
 --- a/src/drlgfxio.pas
 +++ b/src/drlgfxio.pas
-@@ -242,6 +242,13 @@ begin
+@@ -158,7 +158,7 @@ uses {$IFDEF WINDOWS}windows,{$ENDIF}
+      vdebug, vlog, vmath, vgl3library, vuid, vvision, vrandom, vlualibrary, vluagamestack,
+      vglimage, vsdlio, vcolor, vglconsole, vioconsole,
+      vtig, vtigstyle, vtigio,
+-     dfitem, drlcontrollerbindings;
++     dfitem, drlcontrollerbindings{$IFDEF VITA_PROFILE}, vitaprof{$ENDIF};
+ 
+ 
+ procedure TDRLGFXIO.RecalculateScaling( aInitialize : Boolean );
+@@ -189,9 +189,13 @@ begin
+         else FFontMult := 1;
+   end;
+   if FTileMult  = 0 then
++    {$IFDEF VITA}
++    FTileMult := 2;
++    {$ELSE}
+     if (iWidth >= 1050) and (iHeight >= 1050)
+       then FTileMult := 3
+       else FTileMult := 1;
++    {$ENDIF}
+   if FMiniScale = 0 then
+   begin
+     FMiniScale := iWidth div 220;
+@@ -242,6 +246,13 @@ begin
      Logger.AddSink( TConsoleLogSink.Create( LOGDEBUG, True ) );
    end;
    {$ENDIF}
@@ -249,7 +357,7 @@ index 6b82f789..bf9d68b8 100644
    FFullscreen := aSettings.GetBoolean( 'fullscreen' );
    if ForceWindowed then FFullscreen := False;
    iWidth      := aSettings.GetInteger( 'screen_width' );
-@@ -249,6 +256,7 @@ begin
+@@ -249,6 +260,7 @@ begin
  
    iSDLFlags := [ SDLIO_OpenGL ];
    if FFullscreen then Include( iSDLFlags, SDLIO_Fullscreen );
@@ -257,7 +365,7 @@ index 6b82f789..bf9d68b8 100644
    FIODriver := TSDLIODriver.Create( iWidth, iHeight, 32, iSDLFlags );
  
    begin
-@@ -274,7 +282,7 @@ begin
+@@ -274,7 +286,7 @@ begin
    inherited Create( aSettings, aConfig );
    FParticleEngine := TParticleEngine.Create( VisualRNG );
    FSpriteMap.Glow := FSettings.Glow;
@@ -266,7 +374,16 @@ index 6b82f789..bf9d68b8 100644
  end;
  
  procedure TDRLGFXIO.PrepareGraphics;
-@@ -417,7 +425,7 @@ var iCoreData   : TVDataFile;
+@@ -399,7 +411,7 @@ var iImage       : TImage;
+ begin
+   iImage := LoadImage( 'font.dat' );
+   iImage.SubstituteColor( ColorBlack, ColorZero );
+-  iFontTexture := FTextures.AddImage( 'default_font', iImage, False );
++  iFontTexture := FTextures.AddImage( 'default_font', iImage, {$IFDEF VITA}True{$ELSE}False{$ENDIF} );
+   FTextures[ iFontTexture ].Image.SubstituteColor( ColorBlack, ColorZero );
+   FTextures[ iFontTexture ].Upload;
+   Exit( TBitmapFont.CreateFromGrid( iFontTexture, 32, 256-32, 32 ) );
+@@ -417,7 +429,7 @@ var iCoreData   : TVDataFile;
      iReadRaw    : Boolean;
      iModule     : TDRLModule;
  begin
@@ -275,7 +392,16 @@ index 6b82f789..bf9d68b8 100644
    iModule     := aCoreModule;
    iReadRaw    := not iModule.Path.EndsWith('.wad');
    if iReadRaw then
-@@ -469,18 +477,25 @@ begin
+@@ -444,7 +456,7 @@ begin
+     FreeAndNil( iStream );
+     FreeAndNil( iCoreData );
+   end;
+-  iFontTexture := FTextures.AddImage( iFontName, iImage, False );
++  iFontTexture := FTextures.AddImage( iFontName, iImage, {$IFDEF VITA}True{$ELSE}False{$ENDIF} );
+   FTextures[ iFontTexture ].Image.SubstituteColor( ColorBlack, ColorZero );
+   FTextures[ iFontTexture ].Upload;
+ 
+@@ -469,18 +481,25 @@ begin
  end;
  
  procedure TDRLGFXIO.DoReconfigure( aConfig : TLuaConfig );
@@ -302,7 +428,7 @@ index 6b82f789..bf9d68b8 100644
    if ( ( iWidth > 0 ) and ( iWidth <> FIODriver.GetSizeX ) ) or
       ( ( iHeight > 0 ) and ( iHeight <> FIODriver.GetSizeY ) ) or
       ( ( not ForceWindowed) and  ( FUserConfig.GetBoolean('fullscreen') <> FFullscreen ) ) then
-@@ -490,11 +505,18 @@ begin
+@@ -490,11 +509,18 @@ begin
    end
    else
      RecalculateScaling( False );
@@ -321,7 +447,69 @@ index 6b82f789..bf9d68b8 100644
  
    inherited DoReconfigure( aConfig );
  end;
-@@ -1066,10 +1088,16 @@ var iSDLFlags   : TSDLIOFlags;
+@@ -957,7 +983,9 @@ begin
+   else
+     FSpriteMap.Marker := NewCoord2D(-1,-1);
+ 
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_PARTICLES);{$ENDIF}
+   FAnimations.Update( aMSec );
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_PARTICLES);{$ENDIF}
+ 
+   iSizeY    := FIODriver.GetSizeY-2*FVPadding;
+   iSizeX    := FIODriver.GetSizeX;
+@@ -977,12 +1005,18 @@ begin
+        FConsole.HideCursor;
+     //if not UI.AnimationsRunning then FSpriteMap.NewShift := FSpriteMap.ShiftValue( Player.Position );
+ 
++    {$IFDEF VITA_PROFILE}VProfBegin(VPROF_SMAP_UPD);{$ENDIF}
+     FSpriteMap.Update( aMSec, FProjection, Player.Flags[ BF_DARKNESS ] );
++    {$IFDEF VITA_PROFILE}VProfEnd(VPROF_SMAP_UPD);{$ENDIF}
++    {$IFDEF VITA_PROFILE}VProfBegin(VPROF_PARTICLES);{$ENDIF}
+     Level.Particles.Update( aMSec * 0.001, FSpriteMap.Engine );
+     FParticleEngine.Render( FSpriteMap.Engine );
+     FAnimations.Draw;
++    {$IFDEF VITA_PROFILE}VProfEnd(VPROF_PARTICLES);{$ENDIF}
+     glEnable( GL_DEPTH_TEST );
++    {$IFDEF VITA_PROFILE}VProfBegin(VPROF_SMAP_DRAW);{$ENDIF}
+     FSpriteMap.Draw;
++    {$IFDEF VITA_PROFILE}VProfEnd(VPROF_SMAP_DRAW);{$ENDIF}
+     glDisable( GL_DEPTH_TEST );
+   end;
+ 
+@@ -1003,8 +1037,10 @@ begin
+     QuadSheet.PushColoredQuad( TGLVec2i.Create( iP1.x, iP1.y ), TGLVec2i.Create( iP2.x, iP2.y ), TGLVec4f.Create( 0,0,0,0.8 ) );
+   end;
+ 
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_QUAD_REN);{$ENDIF}
+   FQuadRenderer.Update( FProjection );
+   FQuadRenderer.Render( FQuadSheet );
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_QUAD_REN);{$ENDIF}
+   inherited Update( aMSec );
+ 
+   if FSettings.BloodPulse then
+@@ -1056,9 +1092,19 @@ begin
+       GLVec4f(0,0,0,Clampf( 1.0-FFadeAlpha, 0.0, 1.0 )), 16001 );
+   end;
+ 
+-  if  FTextSheet <> nil             then FQuadRenderer.Render( FTextSheet );
++  if  FTextSheet <> nil             then
++  begin
++    {$IFDEF VITA_PROFILE}VProfBegin(VPROF_QUAD_REN);{$ENDIF}
++    FQuadRenderer.Render( FTextSheet );
++    {$IFDEF VITA_PROFILE}VProfEnd(VPROF_QUAD_REN);{$ENDIF}
++  end;
+   if (FPostSheet <> nil) and iMouse then FMCursor.Draw( iMousePoint, FLastUpdate, FPostSheet );
+-  if  FPostSheet <> nil             then FQuadRenderer.Render( FPostSheet );
++  if  FPostSheet <> nil             then
++  begin
++    {$IFDEF VITA_PROFILE}VProfBegin(VPROF_QUAD_REN);{$ENDIF}
++    FQuadRenderer.Render( FPostSheet );
++    {$IFDEF VITA_PROFILE}VProfEnd(VPROF_QUAD_REN);{$ENDIF}
++  end;
+ end;
+ 
+ procedure TDRLGFXIO.ResetVideoMode;
+@@ -1066,10 +1112,16 @@ var iSDLFlags   : TSDLIOFlags;
      iWidth      : Integer;
      iHeight     : Integer;
  begin
@@ -338,7 +526,7 @@ index 6b82f789..bf9d68b8 100644
    TSDLIODriver(FIODriver).ResetVideoMode( iWidth, iHeight, 32, iSDLFlags );
    RecalculateScaling( True );
    CalculateConsoleParams;
-@@ -1084,9 +1112,13 @@ end;
+@@ -1084,9 +1136,13 @@ end;
  
  function TDRLGFXIO.FullScreenCallback ( aEvent : TIOEvent ) : Boolean;
  begin
@@ -352,7 +540,7 @@ index 6b82f789..bf9d68b8 100644
  end;
  
  procedure TDRLGFXIO.CalculateConsoleParams;
-@@ -1153,7 +1185,11 @@ begin
+@@ -1153,7 +1209,11 @@ begin
  
    if ( iEvent.EType = VEVENT_PADDOWN ) or ( iEvent.EType = VEVENT_PADUP ) then
    begin
@@ -364,7 +552,7 @@ index 6b82f789..bf9d68b8 100644
      case iEvent.Pad.Button of
        VPAD_BUTTON_DPAD_UP     : begin VTIG_GetIOState.EventState.SetState( VTIG_IE_1, iPhysicalLeftTrigger and iEvent.Pad.Pressed ); if iPhysicalLeftTrigger and iEvent.Pad.Pressed then Exit( isModal ) end;
        VPAD_BUTTON_DPAD_DOWN   : begin VTIG_GetIOState.EventState.SetState( VTIG_IE_4, iPhysicalLeftTrigger and iEvent.Pad.Pressed ); if iPhysicalLeftTrigger and iEvent.Pad.Pressed then Exit( isModal ) end;
-@@ -1338,7 +1374,7 @@ begin
+@@ -1338,7 +1398,7 @@ begin
    iRenderer := TGLConsoleRenderer.Create( FIODriver, ReadDefaultFont, 80, 25, 0, [VIO_CON_CURSOR, VIO_CON_BGCOLOR, VIO_CON_EXTCOLOR ] );
    iRenderer.SetPositionScale( (FIODriver.GetSizeX - 80*10*FFontMult) div 2, 0, FLineSpace, FFontMult );
    iRenderer.GlyphStretch := True;
@@ -407,19 +595,33 @@ index d3977ee6..57c1d7dc 100644
      CONTROLLER_MODIFIER_ALT : ;
      else
 diff --git a/src/drlio.pas b/src/drlio.pas
-index c5109987..e57bb234 100644
+index c5109987..a41e97de 100644
 --- a/src/drlio.pas
 +++ b/src/drlio.pas
-@@ -286,7 +286,7 @@ procedure EmitCrashInfo( const aInfo : AnsiString; aInGame : Boolean  );
+@@ -286,9 +286,9 @@ procedure EmitCrashInfo( const aInfo : AnsiString; aInGame : Boolean  );
  
  implementation
  
 -uses math, video, dateutils,
 +uses math, {$IFNDEF VITA}video,{$ENDIF} dateutils,
       vsound, vlualibrary, vluastate, vuid, vlog, vdebug, vmath, vsdlio, vglconsole, vtig, vtigio, vvector,
-      drluibindings, drlmoreview, drlchoiceview, drlmodulechoiceview, drlhudviews, drlplotview, drlplayerview;
+-     drluibindings, drlmoreview, drlchoiceview, drlmodulechoiceview, drlhudviews, drlplotview, drlplayerview;
++     drluibindings, drlmoreview, drlchoiceview, drlmodulechoiceview, drlhudviews, drlplotview, drlplayerview{$IFDEF VITA_PROFILE}, vitaprof{$ENDIF};
  
-@@ -855,6 +855,7 @@ begin
+ // Messages kept in the message history.
+ const MessageBufferSize = 100;
+@@ -607,7 +607,10 @@ begin
+   UpdateStyles;
+   iRenderer.Clear;
+   iRenderer.HideCursor;
++  // Vita: keep the boot loading screen (vitaboot.c) up instead of a black frame.
++  {$IFNDEF VITA}
+   FullUpdate;
++  {$ENDIF}
+ end;
+ 
+ function TDRLIO.PushLayer( aLayer : TIOLayer ) : TIOLayer;
+@@ -855,6 +858,7 @@ begin
    UIBindings.LoadKeys( FUserConfig.UIKeyBindings );
    FUserConfig.UIControllerBindings.Validate;
    UIBindings.LoadPad( FUserConfig.UIControllerBindings );
@@ -427,7 +629,7 @@ index c5109987..e57bb234 100644
    if ( FUserConfig.UIControllerBindings.ConfigurationValue( VTIG_IE_LEFT ) =
         Ord( VPAD_BUTTON_DPAD_LEFT ) ) and
       ( UIBindings.ResolvePad( VPAD_BUTTON_LEFTSHOULDER ) = BINDING_NONE ) then
-@@ -863,6 +864,7 @@ begin
+@@ -863,6 +867,7 @@ begin
         Ord( VPAD_BUTTON_DPAD_RIGHT ) ) and
       ( UIBindings.ResolvePad( VPAD_BUTTON_RIGHTSHOULDER ) = BINDING_NONE ) then
      UIBindings.BindPad( VPAD_BUTTON_RIGHTSHOULDER, VTIG_IE_RIGHT );
@@ -435,7 +637,7 @@ index c5109987..e57bb234 100644
  
    FKeySubMap.Clear;
    FKeySubMap['input_ok']        := GetUIKeyString( VTIG_IE_CONFIRM );
-@@ -888,7 +890,11 @@ begin
+@@ -888,7 +893,11 @@ begin
    FPadSubMap['input_ok']        := GetUIPadString( VTIG_IE_CONFIRM );
    FPadSubMap['input_escape']    := GetUIPadString( VTIG_IE_CANCEL );
    FPadSubMap['input_uidrop']    := GetUIPadString( UI_BINDING_DROP );
@@ -447,7 +649,42 @@ index c5109987..e57bb234 100644
    FPadSubMap['input_uiswap']    := GetUIPadString( UI_BINDING_SWAP );
    FPadSubMap['input_left']      := GetUIPadString( VTIG_IE_LEFT );
    FPadSubMap['input_right']     := GetUIPadString( VTIG_IE_RIGHT );
-@@ -1758,7 +1764,7 @@ begin
+@@ -945,8 +954,10 @@ end;
+ 
+ procedure TDRLIO.PreUpdate;
+ begin
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_VTIG_HUD);{$ENDIF}
+   VTIG_Clear;
+   if FHudEnabled and ( FLevel <> nil ) then DrawHud;
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_VTIG_HUD);{$ENDIF}
+   inherited PreUpdate;
+ end;
+ 
+@@ -1252,7 +1263,10 @@ end;
+ procedure TDRLIO.LoadProgress ( aProgress : DWord ) ;
+ begin
+   if Assigned( FLoading ) then FLoading.Current := aProgress;
++  // Vita: the boot loading screen (vitaboot.c) stays up until the first real frame.
++  {$IFNDEF VITA}
+   FullUpdate;
++  {$ENDIF}
+ end;
+ 
+ procedure TDRLIO.LoadStop;
+@@ -1298,10 +1312,12 @@ begin
+   end;
+ 
+   FTime += aMSec;
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_AUDIO_LAY);{$ENDIF}
+   if Player <> nil then
+     FAudio.Update( aMSec, Player.Position, GetHeartbeatVolume )
+   else
+     FAudio.Update( aMSec );
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_AUDIO_LAY);{$ENDIF}
+ 
+   inherited Update( aMSec );
+  // if aMSec > 200 then
+@@ -1758,7 +1774,7 @@ begin
    else
    {$ENDIF}
    begin
@@ -565,8 +802,744 @@ index 93f062aa..7a542e49 100644
          ) );
          FState := PLAYERVIEW_DONE;
          Exit;
+diff --git a/src/drlspritemap.pas b/src/drlspritemap.pas
+index 86f2383e..f33364a1 100644
+--- a/src/drlspritemap.pas
++++ b/src/drlspritemap.pas
+@@ -19,6 +19,10 @@ type TSpritePart = ( F, L, R, T, B, TL, TR, BL, BR,
+                      WT, WB, WTL, WTR, WBL, WBR );
+      TSpritePartSet = set of TSpritePart;
+ 
++{$IFDEF VITA}
++type PSprite = ^TSprite;
++{$ENDIF}
++
+ type
+ 
+ { TDRLSpriteMap }
+@@ -60,6 +64,13 @@ private
+   FAutoTarget     : TCoord2D;
+   FMarker         : TCoord2D;
+   FLightMap       : array[0..MAXX] of array[0..MAXY] of Byte;
++  {$IFDEF VITA}
++  FCellLight      : array[1..MAXX] of array[1..MAXY] of Byte;
++  FVisMinX        : Integer;
++  FVisMaxX        : Integer;
++  FVisMinY        : Integer;
++  FVisMaxY        : Integer;
++  {$ENDIF}
+ private
+   procedure ApplyEffect;
+   procedure UpdateLightMap;
+@@ -67,6 +78,9 @@ private
+   function PushFluidTerrain( aCoord : TCoord2D; const aSprite : TSprite; aZ : Integer ) : Boolean;
+   function PushWallDebrisTerrain( aCoord : TCoord2D; const aSprite : TSprite; aZ : Integer ) : Boolean;
+   function GetTerrainSprite( aCoord : TCoord2D; aCell : Byte; out aDeco : Byte ) : TSprite;
++  {$IFDEF VITA}
++  function GetTerrainSpritePtr( aCoord : TCoord2D; aCell : Byte; out aDeco : Byte ) : PSprite;
++  {$ENDIF}
+   function GetExploredTerrainCell( aCoord : TCoord2D ) : Byte;
+   function GetTerrainLight( aCoord : TCoord2D ) : TGLRawQColor;
+   function GetTransitionMaterial( const aSprite : TSprite ) : TSpriteTransitionMaterial;
+@@ -90,7 +104,7 @@ implementation
+ 
+ uses vmath, viotypes, vvision, vgl3library,
+      dfmap, dfthing, dfitem, drlanimation, drlcontrollerbindings,
+-     drlmarkers, drldecals;
++     drlmarkers, drldecals{$IFDEF VITA_PROFILE}, vitaprof{$ENDIF};
+ 
+ function SpritePartSetFill( aPart : TSpritePart ) : TSpritePartSet;
+ begin
+@@ -131,6 +145,13 @@ begin
+   FGridActive     := False;
+   FAutoTarget.Create(0,0);
+   FMarker.Create(-1,-1);
++  {$IFDEF VITA}
++  FillChar( FLightMap, SizeOf( FLightMap ), 0 );
++  FVisMinX := 1;
++  FVisMaxX := MAXX;
++  FVisMinY := 1;
++  FVisMaxY := MAXY;
++  {$ENDIF}
+ end;
+ 
+ procedure TDRLSpriteMap.Recalculate( aTileScale : Single; aFontMult : Byte; aScaledScreen : TGLVec2i );
+@@ -157,7 +178,13 @@ end;
+ 
+ procedure TDRLSpriteMap.SetLevel( aLevel : TLevel );
+ begin
+-  if FLevel <> aLevel then FSpriteEngine.Clear;
++  if FLevel <> aLevel then
++  begin
++    FSpriteEngine.Clear;
++    {$IFDEF VITA}
++    FillChar( FLightMap, SizeOf( FLightMap ), 0 );
++    {$ENDIF}
++  end;
+   FLevel := aLevel;
+ end;
+ 
+@@ -168,8 +195,22 @@ var iUIDs     : TUIDStore;
+     iMark     : TMarker;
+     iTarget   : TBeing;
+     iPosition : TVec2i;
++    {$IFDEF VITA}
++    iPosX     : Integer;
++    iPosY     : Integer;
++    {$ENDIF}
+ begin
+   inherited Update( aTime, aProjection );
++  {$IFDEF VITA}
++  // Visible tile bounds with a 1-tile safety margin on all sides so oversized
++  // sprites (SF_LARGE / SF_HIGHSPRITE), wall caps, decals, and screen shake never pop.
++  iPosX := FShift.X + FOffset.X;
++  iPosY := FShift.Y + FOffset.Y;
++  FVisMinX := Max( 1,    Floor( iPosX / FSpriteEngine.Grid.X ) );
++  FVisMaxX := Min( MAXX, Floor( (iPosX + FDriver.GetSizeX) / FSpriteEngine.Grid.X ) + 2 );
++  FVisMinY := Max( 1,    Floor( iPosY / FSpriteEngine.Grid.Y ) );
++  FVisMaxY := Min( MAXY, Floor( (iPosY + FDriver.GetSizeY) / FSpriteEngine.Grid.Y ) + 2 );
++  {$ENDIF}
+   iUIDs := FLevel.Context.UIDs;
+ 
+   // Technically this should smooth out fluids -_-
+@@ -180,10 +221,16 @@ begin
+   FFluidX := 1-iShift;
+   FFluidY := iShift;
+   ApplyEffect;
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_SMAP_LIGHT);{$ENDIF}
+   UpdateLightMap;
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_SMAP_LIGHT);{$ENDIF}
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_SMAP_TERR);{$ENDIF}
+   PushTerrain;
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_SMAP_TERR);{$ENDIF}
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_SMAP_DECOBJ);{$ENDIF}
+   PushDecals( aDarkness );
+   PushObjects( aTime );
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_SMAP_DECOBJ);{$ENDIF}
+ 
+   for iMark in FLevel.Markers.Data do
+     if iMark.Target = 0 then
+@@ -667,12 +714,43 @@ procedure TDRLSpriteMap.PushSpriteTerrain( aCoord : TCoord2D; const aSprite : TS
+ var iColors   : TGLRawQColor;
+     iPosition : TVec2i;
+     iLayer    : TSpriteDataSet;
++    {$IFDEF VITA}
++    iRawID    : DWord;
++    iLayerID  : DWord;
++    iSpriteID : DWord;
++    iEmissive : TColor;
++    {$ENDIF}
+ begin
++  {$IFDEF VITA}
++  iRawID := aSprite.SpriteID[0];
++  if iRawID < 100000 then
++  begin
++    iLayerID  := 0;
++    iSpriteID := iRawID;
++  end
++  else
++  begin
++    iLayerID  := iRawID div 100000;
++    iSpriteID := iRawID - iLayerID * 100000;
++  end;
++  iLayer := FSpriteEngine.Layers[ iLayerID ];
++  iColors := GetTerrainLight( aCoord );
++  iPosition.Init( (aCoord.X-1) * FSpriteEngine.Grid.X, (aCoord.Y-1) * FSpriteEngine.Grid.Y );
++  iEmissive := aSprite.Emissive;
++  if iEmissive.A = 0 then
++  begin
++    iEmissive := aSprite.Color;
++    if iEmissive.A = 0 then iEmissive.A := 255;
++  end;
++  iLayer.PushXY( iSpriteID, 1, iPosition, @iColors, SpriteTint( aSprite ),
++    ColorZero, iEmissive, aTSX, aTSY, aZ );
++  {$ELSE}
+   iLayer := FSpriteEngine.Layers[ aSprite.SpriteID[0] div 100000 ];
+   iColors := GetTerrainLight( aCoord );
+   iPosition := Vec2i( aCoord.X-1, aCoord.Y-1 ) * FSpriteEngine.Grid;
+   iLayer.PushXY( aSprite.SpriteID[0] mod 100000, 1, iPosition, @iColors, SpriteTint( aSprite ),
+     ColorZero, GetEmissive( aSprite ), aTSX, aTSY, aZ );
++  {$ENDIF}
+ end;
+ 
+ procedure TDRLSpriteMap.SetTarget( aTarget : TCoord2D; aColor : TColor; aSource : TBeing = nil );
+@@ -754,6 +832,38 @@ begin
+   end;
+ end;
+ 
++{$IFDEF VITA}
++procedure TDRLSpriteMap.UpdateLightMap;
++var iX, iY       : Integer;
++    iMinX, iMaxX : Integer;
++    iMinY, iMaxY : Integer;
++    iCoord       : TCoord2D;
++begin
++  // Tiles in [FVisMinX..FVisMaxX, FVisMinY..FVisMaxY] sample FLightMap at
++  // [FVisMinX-1..FVisMaxX, FVisMinY-1..FVisMaxY]. Border vertices (0, MAXX, MAXY)
++  // stay 0; interior vertices [1..MAXX-1, 1..MAXY-1] average 4 cached cell lights.
++  iMinX := Max( 1, FVisMinX - 1 );
++  iMaxX := Min( MAXX - 1, FVisMaxX );
++  iMinY := Max( 1, FVisMinY - 1 );
++  iMaxY := Min( MAXY - 1, FVisMaxY );
++  if (iMinX > iMaxX) or (iMinY > iMaxY) then Exit;
++
++  for iX := iMinX to iMaxX + 1 do
++    for iY := iMinY to iMaxY + 1 do
++    begin
++      iCoord.Create( iX, iY );
++      if not FLevel.isExplored( iCoord ) then
++        FCellLight[iX, iY] := 0
++      else
++        FCellLight[iX, iY] := VariableLight( iCoord );
++    end;
++
++  for iX := iMinX to iMaxX do
++    for iY := iMinY to iMaxY do
++      FLightMap[iX, iY] := ( Integer(FCellLight[iX, iY]) + FCellLight[iX, iY+1] +
++                             FCellLight[iX+1, iY] + FCellLight[iX+1, iY+1] ) shr 2;
++end;
++{$ELSE}
+ procedure TDRLSpriteMap.UpdateLightMap;
+ var Y,X : DWord;
+   function Get( X, Y : Byte ) : Byte;
+@@ -774,6 +884,7 @@ begin
+         FLightMap[X,Y] := ( Get(X,Y) + Get(X,Y+1) + Get(X+1,Y) + Get(X+1,Y+1) ) div 4;
+       end;
+ end;
++{$ENDIF}
+ 
+ function TDRLSpriteMap.GetExploredTerrainCell( aCoord : TCoord2D ) : Byte;
+ begin
+@@ -823,6 +934,25 @@ begin
+   end;
+ end;
+ 
++{$IFDEF VITA}
++function TDRLSpriteMap.GetTerrainSpritePtr( aCoord : TCoord2D; aCell : Byte; out aDeco : Byte ) : PSprite;
++var iCell  : TCell;
++    iStyle : Byte;
++begin
++  iCell  := FLevel.Data.Cells[ aCell ];
++  iStyle := FLevel.CStyle[ aCoord ];
++  if iCell.Sprite[ iStyle ].SpriteID[0] <> 0
++    then Result := @iCell.Sprite[ iStyle ]
++    else Result := @iCell.Sprite[ 0 ];
++  aDeco := FLevel.Deco[ aCoord ];
++  if (aDeco > 0) and (SF_FULLDECO in Result^.Flags) and (iCell.Deco[ aDeco ].SpriteID[0] <> 0) then
++  begin
++    Result := @iCell.Deco[ aDeco ];
++    aDeco  := 0;
++  end;
++end;
++{$ENDIF}
++
+ function TDRLSpriteMap.PushFluidTerrain( aCoord : TCoord2D; const aSprite : TSprite; aZ : Integer ) : Boolean;
+ const FluidMixWidth = 8.0;
+ var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
+@@ -841,6 +971,12 @@ var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
+     iX, iY     : Integer;
+     iQX, iQY   : Integer;
+     iQ, iSlot  : Integer;
++    {$IFDEF VITA}
++    iOwnBottom : Byte;
++    iOwnStyle  : Byte;
++    iOwnDeco   : Byte;
++    iPSpr      : PSprite;
++    {$ENDIF}
+ 
+     function Material( const aSurface : TSprite ) : TSpriteTransitionMaterial;
+     begin
+@@ -853,6 +989,35 @@ var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
+ begin
+   Result := False;
+   iLayerID := aSprite.SpriteID[0] div 100000;
++  {$IFDEF VITA}
++  // Fast pre-check: if every explored liquid neighbour has the same cell ID, style,
++  // and deco as self, the neighbourhood is uniform and cannot emit transitions.
++  iOwnBottom := FLevel.CellBottom[ aCoord ];
++  iOwnStyle  := FLevel.CStyle[ aCoord ];
++  iOwnDeco   := FLevel.Deco[ aCoord ];
++  iDifferent := False;
++  for iY := -1 to 1 do
++  begin
++    for iX := -1 to 1 do
++    begin
++      if (iX = 0) and (iY = 0) then Continue;
++      iNeighbour.Create( aCoord.X + iX, aCoord.Y + iY );
++      iBottom := GetExploredTerrainCell( iNeighbour );
++      if iBottom = 0 then Continue;
++      if (iBottom = iOwnBottom) and (FLevel.CStyle[ iNeighbour ] = iOwnStyle) and
++         (FLevel.Deco[ iNeighbour ] = iOwnDeco) then Continue;
++      if not (CF_LIQUID in FLevel.Data.Cells[ iBottom ].Flags) then Continue;
++      iPSpr := GetTerrainSpritePtr( iNeighbour, iBottom, iDeco );
++      if SF_FLUID in iPSpr^.Flags then
++      begin
++        iDifferent := True;
++        Break;
++      end;
++    end;
++    if iDifferent then Break;
++  end;
++  if not iDifferent then Exit;
++  {$ENDIF}
+   FillChar( iEligible, SizeOf( iEligible ), 0 );
+   iDifferent := False;
+   iSurfaces[1,1] := Material( aSprite );
+@@ -908,6 +1073,10 @@ end;
+ 
+ function TDRLSpriteMap.PushWallDebrisTerrain( aCoord : TCoord2D; const aSprite : TSprite; aZ : Integer ) : Boolean;
+ const WallDebrisMixWidth = 4.0;
++      {$IFDEF VITA}
++      CardinalDX : array[0..3] of ShortInt = (-1, 1, 0, 0);
++      CardinalDY : array[0..3] of ShortInt = (0, 0, -1, 1);
++      {$ENDIF}
+ type TSurfaceKind = (skNone, skWall, skDebris);
+      TSurface = record
+        Kind     : TSurfaceKind;
+@@ -929,6 +1098,12 @@ var iSurfaces  : array[0..2,0..2] of TSurface;
+     iQ, iSlot  : Integer;
+     iQX, iQY   : Integer;
+     iBand      : Integer;
++    {$IFDEF VITA}
++    iDir           : Integer;
++    iFoundOpposite : Boolean;
++    iNKind         : TSurfaceKind;
++    iPSpr          : PSprite;
++    {$ENDIF}
+ 
+   function SurfaceKind( aCell : Byte; const aSurface : TSprite ) : TSurfaceKind;
+   begin
+@@ -996,6 +1171,31 @@ begin
+   iLayerID := aSprite.SpriteID[0] div 100000;
+   iLayer := FSpriteEngine.Layers[iLayerID];
+   if not iLayer.SupportsTransitions then Exit;
++  {$IFDEF VITA}
++  // Fast cardinal-only pre-check: transition geometry is only emitted when at least
++  // one cardinal neighbour has the opposite kind (wall <-> debris) on the same layer.
++  // Skips FillChar, diagonal checks, and 88-byte TSprite copies on ~98% of walls.
++  iFoundOpposite := False;
++  for iDir := 0 to 3 do
++  begin
++    iNeighbour.Create( aCoord.X + CardinalDX[iDir], aCoord.Y + CardinalDY[iDir] );
++    iCell := GetExploredTerrainCell( iNeighbour );
++    if iCell = 0 then Continue;
++    iPSpr := GetTerrainSpritePtr( iNeighbour, iCell, iDeco );
++    if not (SF_MULTI in iPSpr^.Flags) then Continue;
++    if SF_FLOOR in iPSpr^.Flags then
++      iNKind := skDebris
++    else if CF_STICKWALL in FLevel.Data.Cells[ iCell ].Flags then
++      iNKind := skWall
++    else
++      Continue;
++    if iNKind = iOwnKind then Continue;
++    if iPSpr^.SpriteID[0] div 100000 <> iLayerID then Continue;
++    iFoundOpposite := True;
++    Break;
++  end;
++  if not iFoundOpposite then Exit;
++  {$ENDIF}
+   FillChar( iSurfaces, SizeOf( iSurfaces ), 0 );
+   iSurfaces[1,1].Kind := iOwnKind;
+   iSurfaces[1,1].Material := GetTransitionMaterial( aSprite );
+@@ -1039,6 +1239,135 @@ begin
+   end;
+ end;
+ 
++{$IFDEF VITA}
++procedure TDRLSpriteMap.PushTerrain;
++var iBottom    : Word;
++    iZ         : Integer;
++    iY, iX     : Integer;
++    iSpr       : TSprite;
++    iFSpr      : TSprite;
++    iPSpr      : PSprite;
++    iCoord     : TCoord2D;
++    iDeco      : Byte;
++    iFloor     : Byte;
++    iStyle     : Byte;
++    iRot       : Byte;
++    iCell      : TCell;
++    iFCell     : TCell;
++    iColor     : TColor;
++    iMixFluids : Boolean;
++    iMixedWall : Boolean;
++    iNewLayout : Boolean;
++begin
++  if (FVisMinX > FVisMaxX) or (FVisMinY > FVisMaxY) then Exit;
++  iMixFluids := not FLevel.Flags[ LF_SHARPFLUID ];
++  iNewLayout := FLevel.Data.Rules.NewFloorLayout;
++
++  for iY := FVisMinY to FVisMaxY do
++  begin
++    iZ := iY * DRL_Z_LINE;
++    for iX := FVisMinX to FVisMaxX do
++    begin
++      iCoord.Create( iX, iY );
++      if not FLevel.CellExplored( iCoord ) then Continue;
++      iBottom := FLevel.CellBottom[ iCoord ];
++      if iBottom <> 0 then
++      begin
++        iCell  := FLevel.Data.Cells[ iBottom ];
++        iStyle := FLevel.CStyle[ iCoord ];
++        if iCell.Sprite[ iStyle ].SpriteID[0] <> 0
++          then iPSpr := @iCell.Sprite[ iStyle ]
++          else iPSpr := @iCell.Sprite[ 0 ];
++        iDeco := FLevel.Deco[ iCoord ];
++        if (iDeco > 0) and (SF_FULLDECO in iPSpr^.Flags) and (iCell.Deco[ iDeco ].SpriteID[0] <> 0) then
++        begin
++          if SF_COSPLAY in iPSpr^.Flags then
++          begin
++            iColor     := iPSpr^.Color;
++            iSpr       := iCell.Deco[ iDeco ];
++            iSpr.Color := iColor;
++            Include( iSpr.Flags, SF_COSPLAY );
++            iPSpr      := @iSpr;
++          end
++          else
++            iPSpr := @iCell.Deco[ iDeco ];
++          iDeco := 0;
++        end;
++
++        iMixedWall := (SF_MULTI in iPSpr^.Flags) and PushWallDebrisTerrain( iCoord, iPSpr^, iZ );
++        if not iMixedWall and not (iMixFluids and (CF_LIQUID in iCell.Flags) and
++          (SF_FLUID in iPSpr^.Flags) and PushFluidTerrain( iCoord, iPSpr^, iZ )) then
++          if SF_FLOW in iPSpr^.Flags
++            then PushSpriteTerrain( iCoord, iPSpr^, iZ, FFluidX, FFluidY )
++            else
++            begin
++              if SF_MULTI in iPSpr^.Flags then
++                PushMultiSpriteTerrain( iCoord, iPSpr^, iZ, FLevel.Rotation[ iCoord ] )
++              else
++                PushSpriteTerrain( iCoord, iPSpr^, iZ );
++            end;
++
++        if SF_FLUID in iPSpr^.Flags then
++        begin
++          iRot := FLevel.Rotation[ iCoord ];
++          if iRot <> 0 then
++          begin
++            iFloor := FLevel.Floor[ iCoord ];
++            if iFloor <> 0 then
++            begin
++              iFSpr := GetSprite( iFloor, FLevel.FlrStyle[ iCoord ] );
++              if SF_HASALTEDGE in iFSpr.Flags then
++                if SF_USEALTEDGE in iPSpr^.Flags then
++                  iFSpr.SpriteID[0] += DRL_COLS;
++              if SF_HASALTEDGE2 in iFSpr.Flags then
++                if SF_USEALTEDGE2 in iPSpr^.Flags then
++                  iFSpr.SpriteID[0] += 2*DRL_COLS;
++              if iNewLayout
++                then PushFloorTerrainNewLayout( iCoord, iFSpr, iZ + DRL_Z_ENVIRO, iRot )
++                else
++                begin
++                  iFSpr.SpriteID[0] += iRot;
++                  PushSpriteTerrain( iCoord, iFSpr, iZ + DRL_Z_ENVIRO );
++                end;
++            end;
++          end;
++        end;
++
++        if iDeco <> 0 then
++        begin
++          if iCell.Deco[ iDeco ].SpriteID[0] <> 0 then
++          begin
++            if SF_COSPLAY in iPSpr^.Flags then
++            begin
++              iColor     := iPSpr^.Color;
++              iSpr       := GetSprite( iCell.Deco[ iDeco ], iCoord );
++              iSpr.Color := iColor;
++              Include( iSpr.Flags, SF_COSPLAY );
++            end
++            else
++              iSpr := GetSprite( iCell.Deco[ iDeco ], iCoord );
++            iPSpr := @iSpr;
++            PushSpriteTerrain( iCoord, iSpr, iZ + DRL_Z_ENVIRO + 1 );
++          end;
++        end;
++
++        if (SF_FLOOR in iPSpr^.Flags) or iMixedWall then
++        begin
++          iFloor := FLevel.Floor[ iCoord ];
++          if iFloor <> 0 then
++          begin
++            iFCell := FLevel.Data.Cells[ iFloor ];
++            iStyle := FLevel.FlrStyle[ iCoord ];
++            if iFCell.Sprite[ iStyle ].SpriteID[0] <> 0
++              then PushSpriteTerrain( iCoord, iFCell.Sprite[ iStyle ], iZ - 1 )
++              else PushSpriteTerrain( iCoord, iFCell.Sprite[ 0 ], iZ - 1 );
++          end;
++        end;
++      end;
++    end;
++  end;
++end;
++{$ELSE}
+ procedure TDRLSpriteMap.PushTerrain;
+ var iDMinX     : Word;
+     iDMaxX     : Word;
+@@ -1134,11 +1463,18 @@ begin
+       end;
+     end;
+ end;
++{$ENDIF}
+ 
+ procedure TDRLSpriteMap.PushObjects( aDTime : Integer );
+-var iDMinX   : Word;
+-    iDMaxX   : Word;
++var iDMinX   : {$IFDEF VITA}Integer{$ELSE}Word{$ENDIF};
++    iDMaxX   : {$IFDEF VITA}Integer{$ELSE}Word{$ENDIF};
++    {$IFDEF VITA}
++    iDMinY   : Integer;
++    iDMaxY   : Integer;
++    iY,iX    : Integer;
++    {$ELSE}
+     iY,iX    : DWord;
++    {$ENDIF}
+     iTop, iL : DWord;
+     iV       : TVec2i;
+     iZ       : Integer;
+@@ -1154,17 +1490,54 @@ var iDMinX   : Word;
+     iOff     : Integer;
+     iSprite  : TSprite;
+ begin
++  {$IFDEF VITA}
++  iDMinX := FVisMinX;
++  iDMaxX := FVisMaxX;
++  iDMinY := FVisMinY;
++  iDMaxY := FVisMaxY;
++  {$ELSE}
+   iDMinX := FShift.X div FSpriteEngine.Grid.X + 1;
+   iDMaxX := Min(FShift.X div FSpriteEngine.Grid.X + (FDriver.GetSizeX div FSpriteEngine.Grid.X + 1),MAXX);
++  {$ENDIF}
+ 
+-  for iY := 1 to MAXY do
++  for iY := {$IFDEF VITA}iDMinY to iDMaxY{$ELSE}1 to MAXY{$ENDIF} do
++  begin
++    {$IFDEF VITA}
++    iZ := iY * DRL_Z_LINE;
++    {$ENDIF}
+     for iX := iDMinX to iDMaxX do
+     begin
+       iCoord.Create(iX,iY);
++      {$IFNDEF VITA}
+       iZ   := iY * DRL_Z_LINE;
++      {$ENDIF}
+       iTop := FLevel.CellTop[iCoord];
+       if (iTop <> 0) and FLevel.CellExplored(iCoord) and ( not FLevel.LightFlag[ iCoord, LFANIMATING ] ) then
+       begin
++        {$IFDEF VITA}
++        iCell := FLevel.Data.Cells[iTop];
++        if CF_STAIRS in iCell.Flags then
++          PushSpriteDoodad( iCoord, iCell.Sprite[0], 255 )
++        else
++        begin
++          if not ( ( CF_CORPSE in iCell.Flags ) and ( FLevel.LightFlag[ iCoord, LFCORPSING ] ) ) then
++          begin
++            iSprite := GetSprite( iTop, FLevel.CStyle[iCoord] );
++            if ( SF_DOORHACK in iSprite.Flags ) and ( FLevel.Rotation[iCoord] > 0 ) then
++            begin
++              iSprite.SpriteID[0] := iSprite.SpriteID[ iSprite.SCount div 2 ];
++              Include( iSprite.Flags, SF_HIGHSPRITE );
++            end;
++            PushSpriteDoodad( iCoord, iSprite );
++          end;
++          iDeco := FLevel.Deco[iCoord];
++          if iDeco <> 0 then
++          begin
++            if iCell.Deco[ iDeco ].SpriteID[0] <> 0 then
++              PushSpriteDoodad( iCoord, iCell.Deco[ iDeco ], -1, 1 );
++          end;
++        end;
++        {$ELSE}
+         if CF_STAIRS in FLevel.Data.Cells[iTop].Flags then
+           PushSpriteDoodad( iCoord, FLevel.Data.Cells[iTop].Sprite[0], 255 )
+         else
+@@ -1188,9 +1561,39 @@ begin
+           end;
+ 
+         end;
++        {$ENDIF}
+       end;
+ 
+-      iItem    := FLevel.Item[ iCoord ];
++      iItem := FLevel.Item[ iCoord ];
++      {$IFDEF VITA}
++      if (iItem <> nil) and (iItem.AnimCount = 0) then
++      begin
++        iVisible := FLevel.ItemVisible( iCoord, iItem );
++        if iVisible or FLevel.ItemExplored( iCoord, iItem ) then
++        begin
++          iSprite := GetSprite( iItem.Sprite, iCoord );
++          iOff := 0;
++          if iItem.Appear > 0 then
++          begin
++            if ( iItem.Appear < 500 ) and FIO.Settings.ItemDropAnimation then
++            begin
++              iRange := 6.0 * FSpriteEngine.Scale;
++              iItem.Appear := Min( iItem.Appear + aDTime, 500 );
++              iD := iItem.Appear / 500;
++              iOff := Round( -iRange + iRange * ( 1.0 - Exp( -5.0 * iD ) * Cos( 4.0 * Pi * iD ) ) );
++            end
++            else iItem.Appear := 0;
++          end;
++          iL := 70;
++          if iVisible then
++          begin
++            iL := 255;
++            if iItem.isFeature then iL := VariableLight( iCoord );
++          end;
++          PushSprite( Vec2i( (iX-1) * FSpriteEngine.Grid.X, (iY-1) * FSpriteEngine.Grid.Y + iOff ), iSprite, iL, iZ + DRL_Z_ITEMS );
++        end;
++      end;
++      {$ELSE}
+       iVisible := FLevel.ItemVisible( iCoord, iItem );
+       if iVisible or FLevel.ItemExplored(iCoord, iItem) then
+         if (iItem.AnimCount = 0) then
+@@ -1216,24 +1619,45 @@ begin
+           end;
+           PushSprite( Vec2i( iX-1, iY-1 ) * FSpriteEngine.Grid + Vec2i( 0, iOff ), iSprite, iL, iZ + DRL_Z_ITEMS );
+         end;
++      {$ENDIF}
+     end;
++  end;
+ 
+-  for iY := 1 to MAXY do
++  for iY := {$IFDEF VITA}iDMinY to iDMaxY{$ELSE}1 to MAXY{$ENDIF} do
++  begin
++    {$IFDEF VITA}
++    iZ := iY * DRL_Z_LINE;
++    {$ENDIF}
+     for iX := iDMinX to iDMaxX do
+     begin
+       iCoord.Create(iX,iY);
++      {$IFNDEF VITA}
+       iZ     := iY * DRL_Z_LINE;
++      {$ENDIF}
+       iBeing := FLevel.Being[iCoord];
+       if (iBeing <> nil) and (iBeing.AnimCount = 0) then
+         if FLevel.BeingVisible(iCoord, iBeing) then
+         begin
++          {$IFDEF VITA}
++          iV := Vec2i( (iX-1) * FSpriteEngine.Grid.X, (iY-1) * FSpriteEngine.Grid.Y );
++          iL := VariableLight( iCoord, 30 );
++          PushSprite( iV, GetBeingSprite( iBeing ), iL, iZ + DRL_Z_BEINGS );
++          PushBeingOverlay( iV, iBeing, iL );
++          {$ELSE}
+           PushSprite( Vec2i( iX-1, iY-1 ) * FSpriteEngine.Grid, GetBeingSprite( iBeing ), VariableLight( iCoord, 30 ), iZ + DRL_Z_BEINGS );
+           PushBeingOverlay( Vec2i( iX-1, iY-1 ) * FSpriteEngine.Grid, iBeing, VariableLight( iCoord, 30 ) );
++          {$ENDIF}
+         end
+         else if FLevel.BeingExplored(iCoord, iBeing) then
+         begin
++          {$IFDEF VITA}
++          iV := Vec2i( (iX-1) * FSpriteEngine.Grid.X, (iY-1) * FSpriteEngine.Grid.Y );
++          PushSprite( iV, GetBeingSprite( iBeing ), 40, iZ + DRL_Z_BEINGS );
++          PushBeingOverlay( iV, iBeing, 40 );
++          {$ELSE}
+           PushSprite( Vec2i( iX-1, iY-1 ) * FSpriteEngine.Grid, GetBeingSprite( iBeing ), 40, iZ + DRL_Z_BEINGS );
+           PushBeingOverlay( Vec2i( iX-1, iY-1 ) * FSpriteEngine.Grid, iBeing, 40 );
++          {$ENDIF}
+         end
+         else if FLevel.BeingIntuited(iCoord, iBeing) then
+         begin
+@@ -1241,6 +1665,7 @@ begin
+             Push( FIO.EngineSprites.Mark mod 100000, iCoord, ColorWhite, NewColor( Magenta ), ColorZero, NewColor( Magenta ), DRL_Z_FX-1 );
+         end;
+     end;
++  end;
+ 
+   if FTargeting then
+     begin
+@@ -1283,13 +1708,78 @@ begin
+     end;
+ 
+   if FGridActive then
+-  for iY := 1 to MAXY do
++  for iY := {$IFDEF VITA}iDMinY to iDMaxY{$ELSE}1 to MAXY{$ENDIF} do
+     for iX := iDMinX to iDMaxX do
+     with FSpriteEngine.Layers[ FIO.EngineSprites.Grid div 100000 ] do
+       Push( FIO.EngineSprites.Grid mod 100000, NewCoord2D( iX, iY ), NewColor( 50, 50, 50, 50 ), ColorBlack, ColorZero, ColorBlack, DRL_Z_ITEMS );
+ 
+ end;
+ 
++{$IFDEF VITA}
++procedure TDRLSpriteMap.PushDecals( aDarkness : Boolean );
++var iData     : TDecalArray;
++    iDecal    : TDecal;
++    iPos      : TVec2i;
++    iCoord    : TCoord2D;
++    iLight    : Byte;
++    iMinPX    : Integer;
++    iMaxPX    : Integer;
++    iMinPY    : Integer;
++    iMaxPY    : Integer;
++    iPX, iPY  : Integer;
++    iScale    : Single;
++    iFX, iFY  : Single;
++    iX1, iX2  : Single;
++    iRawID    : DWord;
++    iLayerID  : DWord;
++    iSpriteID : DWord;
++begin
++  if (FVisMinX > FVisMaxX) or (FVisMinY > FVisMaxY) then Exit;
++  iData := FLevel.Decals.Data;
++
++  // Pixel bounds matching iCoord in [FVisMinX..FVisMaxX, FVisMinY..FVisMaxY].
++  // Because FVisMin >= 1, any decal passing this test has Position + 16 >= 32.
++  iMinPX := FVisMinX * 32 - 16;
++  iMaxPX := (FVisMaxX + 1) * 32 - 16;
++  iMinPY := FVisMinY * 32 - 16;
++  iMaxPY := (FVisMaxY + 1) * 32 - 16;
++  iScale := FSpriteEngine.Scale;
++
++  for iDecal in iData do
++  begin
++    if ( iDecal.Position.X < iMinPX ) or ( iDecal.Position.X >= iMaxPX ) or
++       ( iDecal.Position.Y < iMinPY ) or ( iDecal.Position.Y >= iMaxPY ) then
++      Continue;
++
++    iPX := iDecal.Position.X + 16;
++    iPY := iDecal.Position.Y + 16;
++    iCoord.Create( iPX shr 5, iPY shr 5 );
++    if ( not FLevel.isProperCoord( iCoord ) ) or ( aDarkness and ( not FLevel.isVisible( iCoord ) ) ) or ( not FLevel.isExplored( iCoord ) ) then
++      Continue;
++
++    iPos.Init( Floor( ( iDecal.Position.X - 32 ) * iScale ), Floor( ( iDecal.Position.Y - 32 ) * iScale ) );
++    iFX := ( iPX and 31 ) * ( 1.0 / 32.0 );
++    iFY := ( iPY and 31 ) * ( 1.0 / 32.0 );
++    iX1 := ( 1.0 - iFX ) * FLightMap[ iCoord.X-1, iCoord.Y-1 ] + iFX * FLightMap[ iCoord.X, iCoord.Y-1 ];
++    iX2 := ( 1.0 - iFX ) * FLightMap[ iCoord.X-1, iCoord.Y   ] + iFX * FLightMap[ iCoord.X, iCoord.Y   ];
++    iLight := Round( ( 1.0 - iFY ) * iX1 + iFY * iX2 );
++
++    iRawID := iDecal.Sprite;
++    if iRawID < 100000 then
++    begin
++      iLayerID  := 0;
++      iSpriteID := iRawID;
++    end
++    else
++    begin
++      iLayerID  := iRawID div 100000;
++      iSpriteID := iRawID - iLayerID * 100000;
++    end;
++
++    FSpriteEngine.Layers[ iLayerID ].PushXY( iSpriteID, 1, iPos, NewColor( iLight, iLight, iLight ), ColorZero, ColorBlack, ColorZero, DRL_Z_DECAL );
++  end;
++end;
++{$ELSE}
+ procedure TDRLSpriteMap.PushDecals( aDarkness : Boolean );
+ var iData  : TDecalArray;
+     iDecal : TDecal;
+@@ -1335,6 +1825,7 @@ var iData  : TDecalArray;
+       PushXY( iDecal.Sprite mod 100000, 1, iPos, NewColor( iLight, iLight, iLight ), ColorZero, ColorBlack, ColorZero, DRL_Z_DECAL )
+   end;
+ end;
++{$ENDIF}
+ 
+ function TDRLSpriteMap.VariableLight( aWhere: TCoord2D; aBonus : ShortInt = 0 ): Byte;
+ begin
 diff --git a/src/drlspritemapbase.pas b/src/drlspritemapbase.pas
-index bf49fac4..42babdd2 100644
+index bf49fac4..7fc68cae 100644
 --- a/src/drlspritemapbase.pas
 +++ b/src/drlspritemapbase.pas
 @@ -79,6 +79,7 @@ protected
@@ -586,7 +1559,7 @@ index bf49fac4..42babdd2 100644
  end;
  
  implementation
-@@ -141,7 +142,88 @@ begin
+@@ -141,7 +142,54 @@ begin
    FTextureID := 0;
  end;
  
@@ -637,45 +1610,11 @@ index bf49fac4..42babdd2 100644
 +'  }'+#10+
 +'  return float4(color, 1.0);'+#10+
 +'}'+#10;
-+
-+VHorizBlurFragmentShader : Ansistring =
-+'uniform sampler2D utexture : TEXUNIT0;'+#10+
-+'uniform float2 screen_size;'+#10+
-+#10+
-+'float4 main('+#10+
-+'  float2 uv : TEXCOORD0'+#10+
-+') : COLOR {'+#10+
-+'  float2 step = float2(1.0 / screen_size.x, 0.0);'+#10+
-+'  float4 t0 = tex2D(utexture, uv);'+#10+
-+'  float3 result = t0.xyz * 0.227027;'+#10+
-+'  result += tex2D(utexture, uv - step * 2.0).xyz * 0.070270;'+#10+
-+'  result += tex2D(utexture, uv - step).xyz * 0.316216;'+#10+
-+'  result += tex2D(utexture, uv + step).xyz * 0.316216;'+#10+
-+'  result += tex2D(utexture, uv + step * 2.0).xyz * 0.070270;'+#10+
-+'  return float4(result, t0.w);'+#10+
-+'}'+#10;
-+
-+VVerticBlurFragmentShader : Ansistring =
-+'uniform sampler2D utexture : TEXUNIT0;'+#10+
-+'uniform float2 screen_size;'+#10+
-+#10+
-+'float4 main('+#10+
-+'  float2 uv : TEXCOORD0'+#10+
-+') : COLOR {'+#10+
-+'  float2 step = float2(0.0, 1.0 / screen_size.y);'+#10+
-+'  float4 t0 = tex2D(utexture, uv);'+#10+
-+'  float3 result = t0.xyz * 0.227027;'+#10+
-+'  result += tex2D(utexture, uv - step * 2.0).xyz * 0.070270;'+#10+
-+'  result += tex2D(utexture, uv - step).xyz * 0.316216;'+#10+
-+'  result += tex2D(utexture, uv + step).xyz * 0.316216;'+#10+
-+'  result += tex2D(utexture, uv + step * 2.0).xyz * 0.070270;'+#10+
-+'  return float4(result, t0.w);'+#10+
-+'}'+#10;
 +{$ELSE}
  VCleanVertexShader : Ansistring =
  '#version 330 core'+#10+
  'layout (location = 0) in vec2 position;'+#10+
-@@ -209,17 +291,22 @@ VVerticBlurFragmentShader : Ansistring =
+@@ -209,20 +257,36 @@ VVerticBlurFragmentShader : Ansistring =
  '    }'+#10+
  '    frag_color = vec4( result, w );'+#10+
  '}'+#10;
@@ -696,17 +1635,24 @@ index bf49fac4..42babdd2 100644
    FFramebuffer.AddAttachment( RGBA8, False );
 +  {$ENDIF}
    FFramebuffer.AddDepthBuffer;
-   FFramebuffer.Resize( aFramebuffer.X, aFramebuffer.Y );
- 
-@@ -231,12 +318,27 @@ begin
-   FVBFramebuffer.AddAttachment( RGBA8, False );
-   FVBFramebuffer.Resize( aFramebuffer.X, aFramebuffer.Y );
- 
 +  {$IFDEF VITA}
-+  FPostProgram  := TGLProgram.Create( VCleanVertexShader, VPostFragmentShader,       [ GLAttribBind( 0, 'position' ) ] );
-+  FHBlurProgram := TGLProgram.Create( VCleanVertexShader, VHorizBlurFragmentShader,  [ GLAttribBind( 0, 'position' ) ] );
-+  FVBlurProgram := TGLProgram.Create( VCleanVertexShader, VVerticBlurFragmentShader, [ GLAttribBind( 0, 'position' ) ] );
++  FFramebuffer.Resize( 960, 544 );
 +  {$ELSE}
+   FFramebuffer.Resize( aFramebuffer.X, aFramebuffer.Y );
+-
++  {$ENDIF}
++
++  {$IFDEF VITA}
++  FHBFramebuffer := nil;
++  FVBFramebuffer := nil;
++  FPostProgram   := TGLProgram.Create( VCleanVertexShader, VPostFragmentShader, [ GLAttribBind( 0, 'position' ) ] );
++  FHBlurProgram  := nil;
++  FVBlurProgram  := nil;
++  {$ELSE}
+   FHBFramebuffer := TGLFramebuffer.Create;
+   FHBFramebuffer.AddAttachment( RGBA8, False );
+   FHBFramebuffer.Resize( aFramebuffer.X, aFramebuffer.Y );
+@@ -234,9 +298,19 @@ begin
    FPostProgram  := TGLProgram.Create(VCleanVertexShader, VPostFragmentShader);
    FHBlurProgram := TGLProgram.Create(VCleanVertexShader, VHorizBlurFragmentShader);
    FVBlurProgram := TGLProgram.Create(VCleanVertexShader, VVerticBlurFragmentShader);
@@ -726,7 +1672,21 @@ index bf49fac4..42babdd2 100644
  procedure TSpriteMap.Reset;
  begin
    FSpriteEngine.Reset;
-@@ -259,10 +361,18 @@ begin
+@@ -251,20 +325,35 @@ end;
+ procedure TSpriteMap.Recalculate( aTileScale : Single; aScaledScreen : TGLVec2i );
+ begin
+   FSpriteEngine.SetScale( aTileScale );
++  {$IFDEF VITA}
++  FFramebuffer.Resize( 960, 544 );
++  {$ELSE}
+   FFramebuffer.Resize( FDriver.GetSizeX, FDriver.GetSizeY );
++  {$ENDIF}
++  {$IFNDEF VITA}
+   FHBFramebuffer.Resize( aScaledScreen.X, aScaledScreen.Y );
+   FVBFramebuffer.Resize( aScaledScreen.X, aScaledScreen.Y );
++  {$ENDIF}
+ 
+   FPostProgram.Bind;
      FPostProgram.SetUniformi( 'utexture', 0 );
      FPostProgram.SetUniformi( 'ulut', 1 );
      FPostProgram.SetUniformi( 'ublur', 2 );
@@ -744,9 +1704,35 @@ index bf49fac4..42babdd2 100644
 +    {$ENDIF}
    FPostProgram.UnBind;
  
++  {$IFNDEF VITA}
    FHBlurProgram.Bind;
-@@ -325,10 +435,20 @@ begin
+     FHBlurProgram.SetUniformi( 'utexture', 0 );
+     FHBlurProgram.SetUniformf( 'screen_size', aScaledScreen.X, aScaledScreen.Y );
+@@ -274,6 +363,7 @@ begin
+     FVBlurProgram.SetUniformi( 'utexture', 0 );
+     FVBlurProgram.SetUniformf( 'screen_size', aScaledScreen.X, aScaledScreen.Y );
+   FVBlurProgram.UnBind;
++  {$ENDIF}
+   glViewport( 0, 0, FDriver.GetSizeX, FDriver.GetSizeY );
+ end;
+ 
+@@ -296,7 +386,11 @@ begin
+     FFramebuffer.BindAndClear;
+     FSpriteEngine.Draw;
+     FFramebuffer.UnBind;
++    {$IFDEF VITA}
++    glViewport( 0, 0, FDriver.GetSizeX, FDriver.GetSizeY );
++    {$ENDIF}
+ 
++    {$IFNDEF VITA}
+     if FGlow then
+     begin
+       glDisable( GL_BLEND );
+@@ -323,23 +417,42 @@ begin
+ 
+       glViewport( 0, 0, FDriver.GetSizeX, FDriver.GetSizeY );
      end;
++    {$ENDIF}
  
      FPostProgram.Bind;
 +      {$IFDEF VITA}
@@ -763,10 +1749,13 @@ index bf49fac4..42babdd2 100644
 +      {$ELSE}
        glBindTexture( GL_TEXTURE_3D, FLutTexture );
 +      {$ENDIF}
++      {$IFNDEF VITA}
        glActiveTexture( GL_TEXTURE2 );
        glBindTexture( GL_TEXTURE_2D, FVBFramebuffer.GetTextureID(0) );
++      {$ENDIF}
  
-@@ -337,7 +457,11 @@ begin
+       FFullscreen.Render;
+ 
        glActiveTexture( GL_TEXTURE0 );
        glBindTexture( GL_TEXTURE_2D, 0 );
        glActiveTexture( GL_TEXTURE1 );
@@ -775,9 +1764,29 @@ index bf49fac4..42babdd2 100644
 +      {$ELSE}
        glBindTexture( GL_TEXTURE_3D, 0 );
 +      {$ENDIF}
++      {$IFNDEF VITA}
        glActiveTexture( GL_TEXTURE2 );
        glBindTexture( GL_TEXTURE_2D, 0 );
++      {$ENDIF}
        glActiveTexture( GL_TEXTURE0 );
+     FPostProgram.UnBind;
+   end
+@@ -517,11 +630,15 @@ destructor TSpriteMap.Destroy;
+ begin
+   FreeAndNil( FSpriteEngine );
+   FreeAndNil( FFramebuffer );
++  {$IFNDEF VITA}
+   FreeAndNil( FHBFramebuffer );
+   FreeAndNil( FVBFramebuffer );
++  {$ENDIF}
+   FreeAndNil( FPostProgram );
++  {$IFNDEF VITA}
+   FreeAndNil( FHBlurProgram );
+   FreeAndNil( FVBlurProgram );
++  {$ENDIF}
+   FreeAndNil( FFullscreen );
+   inherited Destroy;
+ end;
 diff --git a/src/drltextio.pas b/src/drltextio.pas
 index 0a6ebcc7..c9a5cd25 100644
 --- a/src/drltextio.pas

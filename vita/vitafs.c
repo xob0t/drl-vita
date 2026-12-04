@@ -15,6 +15,9 @@
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/io/devctl.h>
 #include <psp2/rtc.h>
+#ifdef VITA_PROFILE
+#include "vitaprof.h"
+#endif
 
 // FPC attribute bits (sysutils fa*)
 #define FA_READONLY  0x01
@@ -56,7 +59,17 @@ int vfs_open(const char *path, int access, int create, int trunc, int append) {
     return open(path, fl, 0666);
 }
 int vfs_close(int fd) { return close(fd); }
-int vfs_read(int fd, void *buf, int len) { return read(fd, buf, len); }
+int vfs_read(int fd, void *buf, int len) {
+#ifdef VITA_PROFILE
+    uint64_t t0 = vita_prof_now_us();
+    int r = read(fd, buf, len);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_read(r > 0 ? (uint32_t)r : 0u, (t1 >= t0) ? (t1 - t0) : 0u);
+    return r;
+#else
+    return read(fd, buf, len);
+#endif
+}
 int vfs_write(int fd, const void *buf, int len) { return write(fd, buf, len); }
 long long vfs_seek(int fd, long long off, int whence) { return lseek(fd, (off_t)off, whence); }
 int vfs_truncate(int fd, long long size) { return ftruncate(fd, (off_t)size); }
@@ -157,7 +170,16 @@ void vfs_localtime(int *out) {
 }
 
 unsigned long long vfs_ticks_ms(void) { return sceKernelGetProcessTimeWide() / 1000; }
-void vfs_sleep_ms(unsigned int ms) { sceKernelDelayThread(ms * 1000); }
+void vfs_sleep_ms(unsigned int ms) {
+#ifdef VITA_PROFILE
+    uint64_t t0 = vita_prof_now_us();
+    sceKernelDelayThread(ms * 1000);
+    uint64_t t1 = vita_prof_now_us();
+    vita_prof_add_sleep((t1 >= t0) ? (t1 - t0) : 0u);
+#else
+    sceKernelDelayThread(ms * 1000);
+#endif
+}
 const char *vfs_getenv(const char *name) { return getenv(name); }
 
 #ifdef VITA_HEADLESS

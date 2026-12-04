@@ -43,6 +43,20 @@ FULL_PROTO_GL_SYMS = {
     "glEnable",
     "glDisable",
     "glIsEnabled",
+    # FBO-0 logical->physical wrappers below call these directly
+    "glBindFramebuffer",
+    "glViewport",
+    "glScissor",
+}
+
+# The game renders in a 1280x720 logical space straight into the 960x544 default
+# framebuffer. These wrappers track the bound draw FBO and rescale viewport/scissor
+# rectangles while FBO 0 is bound. glBindFramebuffer also counts FBO binds when
+# built with -DVITA_PROFILE.
+FBO0_GL_WRAPPERS: Dict[str, Tuple[str, str]] = {
+    "glBindFramebuffer": ("vita_gl_wrap_glBindFramebuffer", "FBO tracker + prof wrapper"),
+    "glScissor": ("vita_gl_wrap_glScissor", "FBO 0 logical->phys wrapper"),
+    "glViewport": ("vita_gl_wrap_glViewport", "FBO 0 logical->phys wrapper"),
 }
 
 # Custom shims / one-time-warning stubs for GL3 symbols missing from libvitaGL.a
@@ -59,6 +73,22 @@ CUSTOM_GL_SHIMS: Dict[str, Tuple[str, str]] = {
     # OpenGL spec returns -1 when fragment data location/index is not found
     "glGetFragDataLocation": ("vita_gl_ret_neg1_stub", "stub returning -1"),
     "glGetFragDataIndex": ("vita_gl_ret_neg1_stub", "stub returning -1"),
+}
+
+# Opt-in profiler wrappers (enabled only under -DVITA_PROFILE).
+PROF_SDL3_WRAPPERS: Dict[str, str] = {
+    "SDL_Delay": "vita_prof_SDL_Delay",
+}
+
+PROF_GL_WRAPPERS: Dict[str, str] = {
+    "glDrawArrays": "vita_prof_glDrawArrays",
+    "glBufferData": "vita_prof_glBufferData",
+    "glBufferSubData": "vita_prof_glBufferSubData",
+    "glTexSubImage2D": "vita_prof_glTexSubImage2D",
+    "glBlitFramebuffer": "vita_prof_glBlitFramebuffer",
+    "glClear": "vita_prof_glClear",
+    "glUseProgram": "vita_prof_glUseProgram",
+    "glVertexAttribPointer": "vita_prof_glVertexAttribPointer",
 }
 
 GET_SYM_RE = re.compile(r"GetSymbol(?:Ext)?\s*\(\s*'([^']+)'\s*\)")
@@ -101,12 +131,21 @@ def dump_archive_symbols(nm_bin: str, archive_path: pathlib.Path) -> Set[str]:
     return defined
 
 
-def emit_extern_decls(names: Sequence[str], skip: Set[str] = frozenset()) -> List[str]:
+def emit_extern_decls(
+    names: Sequence[str],
+    skip: Set[str] = frozenset(),
+    prof_syms: Set[str] = frozenset(),
+) -> List[str]:
     lines: List[str] = []
     for name in sorted(names):
         if name in skip:
             continue
-        lines.append(f"extern void {name}(void);")
+        if name in prof_syms:
+            lines.append("#ifndef VITA_PROFILE")
+            lines.append(f"extern void {name}(void);")
+            lines.append("#endif")
+        else:
+            lines.append(f"extern void {name}(void);")
     return lines
 
 
@@ -127,7 +166,7 @@ def generate_vitalibs_c(
         req: Sequence[str],
         avail: Set[str],
         custom_map: Optional[Dict[str, Tuple[str, str]]] = None,
-        override_direct: Optional[Dict[str, str]] = None,
+        override_direct: Optional[Dict[str, Tuple[str, str]]] = None,
     ) -> Tuple[List[str], List[Tuple[str, str, str]], Dict[str, int]]:
         direct_syms: List[str] = []
         entries: List[Tuple[str, str, str]] = []  # (sym_name, c_expr, comment)
@@ -139,7 +178,8 @@ def generate_vitalibs_c(
                 # Still link the real symbol if present, but dispatch to wrapper
                 if sym in avail:
                     direct_syms.append(sym)
-                entries.append((sym, override_direct[sym], "wrapper"))
+                expr, note = override_direct[sym]
+                entries.append((sym, expr, note))
                 n_direct += 1
             elif sym in avail:
                 direct_syms.append(sym)
@@ -165,7 +205,10 @@ def generate_vitalibs_c(
         gl_req,
         gl_avail,
         custom_map=CUSTOM_GL_SHIMS,
-        override_direct={"vglGetProcAddress": "(void *)(uintptr_t)&vita_gl_get_proc_address"},
+        override_direct={
+            "vglGetProcAddress": ("(void *)(uintptr_t)&vita_gl_get_proc_address", "wrapper"),
+            **{sym: (f"(void *)(uintptr_t)&{fn}", note) for sym, (fn, note) in FBO0_GL_WRAPPERS.items()},
+        },
     )
 
     mixer_direct: List[str] = []
@@ -242,6 +285,9 @@ def generate_vitalibs_c(
     w("#include <psp2/power.h>")
     w("#include <malloc.h>")
     w("#include <stdio.h>")
+    w("#ifdef VITA_PROFILE")
+    w("#include \"vitaprof.h\"")
+    w("#endif")
     w("")
     w("static void *sym_lookup(const vita_sym_t *table, size_t count, const char *sym) {")
     w("    size_t lo = 0, hi = count;")
@@ -288,6 +334,9 @@ def generate_vitalibs_c(
     w("extern void glDisable(unsigned int cap);")
     w("extern unsigned char glIsEnabled(unsigned int cap);")
     w("")
+    w("// Boot loading screen (vitaboot.c); replaces vitaGL's built-in splashscreen.")
+    w("extern void vita_boot_screen_show(void);")
+    w("")
     w("// VitaGL lifecycle helpers for vsdlio.pas (VitaSDK's libSDL3.a has no GL backend).")
     w("static int g_vita_gl_inited = 0;")
     w("")
@@ -325,6 +374,7 @@ def generate_vitalibs_c(
     w("        SCE_GXM_MULTISAMPLE_NONE);")
     w("    g_vita_gl_inited = 1;")
     w("    sceClibPrintf(\"[vitalibs] vitaGL initialized (%dx%d, clamped=%u)\\n\", width, height, (unsigned)clamped);")
+    w("    vita_boot_screen_show();")
     w("    return 1;")
     w("}")
     w("")
@@ -385,11 +435,23 @@ def generate_vitalibs_c(
     w("")
     w("void vita_gl_swap(void) {")
     w("    if (g_vita_gl_inited) {")
+    w("#ifdef VITA_PROFILE")
+    w("        vita_prof_begin(VPROF_VGL_SWAP);")
+    w("#endif")
     w("        unsigned char has_dialog =")
     w("            (sceImeDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING) ? 1 : 0;")
     w("        vglSwapBuffers(has_dialog);")
+    w("#ifdef VITA_PROFILE")
+    w("        vita_prof_end(VPROF_VGL_SWAP);")
+    w("#endif")
     w("        if ((++g_vita_swap_count & 31u) == 0u) {")
+    w("#ifdef VITA_PROFILE")
+    w("            vita_prof_begin(VPROF_CAP_STAT);")
+    w("#endif")
     w("            vita_maybe_capture_shot();")
+    w("#ifdef VITA_PROFILE")
+    w("            vita_prof_end(VPROF_CAP_STAT);")
+    w("#endif")
     w("        }")
     w("    }")
     w("}")
@@ -449,17 +511,170 @@ def generate_vitalibs_c(
     w("")
     w("static void *vita_gl_get_proc_address(const char *name);")
     w("")
+    w("// ---------------------------------------------------------------------------")
+    w("// Direct 960x544 FBO 0 viewport/scissor scaling (from 1280x720 logical coords)")
+    w("// ---------------------------------------------------------------------------")
+    w("#define VITA_LOGICAL_W 1280")
+    w("#define VITA_LOGICAL_H 720")
+    w("#define VITA_PHYS_W    960")
+    w("#define VITA_PHYS_H    544")
+    w("#ifndef GL_FRAMEBUFFER")
+    w("#define GL_FRAMEBUFFER      0x8D40u")
+    w("#endif")
+    w("#ifndef GL_DRAW_FRAMEBUFFER")
+    w("#define GL_DRAW_FRAMEBUFFER 0x8CA9u")
+    w("#endif")
+    w("")
+    w("extern void glBindFramebuffer(unsigned int target, unsigned int framebuffer);")
+    w("extern void glViewport(int x, int y, int width, int height);")
+    w("extern void glScissor(int x, int y, int width, int height);")
+    w("")
+    w("static unsigned int s_bound_draw_fbo = 0;")
+    w("")
+    w("static void vita_gl_wrap_glBindFramebuffer(unsigned int target, unsigned int framebuffer) {")
+    w("    if (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER) {")
+    w("        s_bound_draw_fbo = framebuffer;")
+    w("    }")
+    w("#ifdef VITA_PROFILE")
+    w("    vita_prof_inc_fbo();")
+    w("#endif")
+    w("    glBindFramebuffer(target, framebuffer);")
+    w("}")
+    for fn in ("glViewport", "glScissor"):
+        w("")
+        w(f"static void vita_gl_wrap_{fn}(int x, int y, int width, int height) {{")
+        w("    if (s_bound_draw_fbo == 0) {")
+        w("        x = (x * VITA_PHYS_W) / VITA_LOGICAL_W;")
+        w("        y = (y * VITA_PHYS_H) / VITA_LOGICAL_H;")
+        w("        if (width > 0) {")
+        w("            width = (width * VITA_PHYS_W) / VITA_LOGICAL_W;")
+        w("            if (width < 1) width = 1;")
+        w("        }")
+        w("        if (height > 0) {")
+        w("            height = (height * VITA_PHYS_H) / VITA_LOGICAL_H;")
+        w("            if (height < 1) height = 1;")
+        w("        }")
+        w("    }")
+        w(f"    {fn}(x, y, width, height);")
+        w("}")
+    w("")
+    w("#ifdef VITA_PROFILE")
+    w("// ---------------------------------------------------------------------------")
+    w("// Opt-in GL / SDL3 profiler wrappers (-DVITA_PROFILE)")
+    w("// ---------------------------------------------------------------------------")
+    w("extern void SDL_Delay(uint32_t ms);")
+    w("extern void glDrawArrays(unsigned int mode, int first, int count);")
+    w("extern void glBufferData(unsigned int target, int size, const void *data, unsigned int usage);")
+    w("extern void glBufferSubData(unsigned int target, ptrdiff_t offset, ptrdiff_t size, const void *data);")
+    w("extern void glTexSubImage2D(unsigned int target, int level, int xoffset, int yoffset,")
+    w("                            int width, int height, unsigned int format, unsigned int type,")
+    w("                            const void *pixels);")
+    w("extern void glBlitFramebuffer(int srcX0, int srcY0, int srcX1, int srcY1,")
+    w("                              int dstX0, int dstY0, int dstX1, int dstY1,")
+    w("                              unsigned int mask, unsigned int filter);")
+    w("extern void glClear(unsigned int mask);")
+    w("extern void glUseProgram(unsigned int program);")
+    w("extern void glVertexAttribPointer(unsigned int index, int size, unsigned int type,")
+    w("                                  unsigned char normalized, int stride, const void *pointer);")
+    w("")
+    w("static void vita_prof_SDL_Delay(uint32_t ms) {")
+    w("    uint64_t t0 = vita_prof_now_us();")
+    w("    SDL_Delay(ms);")
+    w("    uint64_t t1 = vita_prof_now_us();")
+    w("    vita_prof_add_sleep((t1 >= t0) ? (t1 - t0) : 0u);")
+    w("}")
+    w("")
+    w("static void vita_prof_glDrawArrays(unsigned int mode, int first, int count) {")
+    w("    uint64_t t0 = vita_prof_now_us();")
+    w("    glDrawArrays(mode, first, count);")
+    w("    uint64_t t1 = vita_prof_now_us();")
+    w("    vita_prof_add_draw(count > 0 ? (uint32_t)count : 0u, (t1 >= t0) ? (t1 - t0) : 0u);")
+    w("}")
+    w("")
+    w("static void vita_prof_glBufferData(unsigned int target, int size, const void *data, unsigned int usage) {")
+    w("    uint64_t t0 = vita_prof_now_us();")
+    w("    glBufferData(target, size, data, usage);")
+    w("    uint64_t t1 = vita_prof_now_us();")
+    w("    vita_prof_add_buf(size > 0 ? (uint32_t)size : 0u, (t1 >= t0) ? (t1 - t0) : 0u);")
+    w("}")
+    w("")
+    w("static void vita_prof_glBufferSubData(unsigned int target, ptrdiff_t offset, ptrdiff_t size, const void *data) {")
+    w("    uint64_t t0 = vita_prof_now_us();")
+    w("    glBufferSubData(target, offset, size, data);")
+    w("    uint64_t t1 = vita_prof_now_us();")
+    w("    vita_prof_add_buf(size > 0 ? (uint32_t)size : 0u, (t1 >= t0) ? (t1 - t0) : 0u);")
+    w("}")
+    w("")
+    w("static uint32_t vita_prof_bpp(unsigned int format, unsigned int type) {")
+    w("    if (type == 0x8363u || type == 0x8033u || type == 0x8034u) return 2u;")
+    w("    switch (format) {")
+    w("        case 0x1908u: return 4u; // GL_RGBA")
+    w("        case 0x1907u: return 3u; // GL_RGB")
+    w("        case 0x190Au: return 2u; // GL_LUMINANCE_ALPHA")
+    w("        case 0x1906u:            // GL_ALPHA")
+    w("        case 0x1909u:            // GL_LUMINANCE")
+    w("        case 0x1903u: return 1u; // GL_RED")
+    w("        default:      return 4u;")
+    w("    }")
+    w("}")
+    w("")
+    w("static void vita_prof_glTexSubImage2D(unsigned int target, int level, int xoffset, int yoffset,")
+    w("                                      int width, int height, unsigned int format, unsigned int type,")
+    w("                                      const void *pixels) {")
+    w("    uint64_t t0 = vita_prof_now_us();")
+    w("    glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels);")
+    w("    uint64_t t1 = vita_prof_now_us();")
+    w("    uint32_t bytes = (width > 0 && height > 0)")
+    w("        ? (uint32_t)width * (uint32_t)height * vita_prof_bpp(format, type) : 0u;")
+    w("    vita_prof_add_tex(bytes, (t1 >= t0) ? (t1 - t0) : 0u);")
+    w("}")
+    w("")
+    w("static void vita_prof_glBlitFramebuffer(int srcX0, int srcY0, int srcX1, int srcY1,")
+    w("                                        int dstX0, int dstY0, int dstX1, int dstY1,")
+    w("                                        unsigned int mask, unsigned int filter) {")
+    w("    uint64_t t0 = vita_prof_now_us();")
+    w("    glBlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);")
+    w("    uint64_t t1 = vita_prof_now_us();")
+    w("    vita_prof_add_blit((t1 >= t0) ? (t1 - t0) : 0u);")
+    w("}")
+    w("")
+    w("static void vita_prof_glClear(unsigned int mask) {")
+    w("    uint64_t t0 = vita_prof_now_us();")
+    w("    glClear(mask);")
+    w("    uint64_t t1 = vita_prof_now_us();")
+    w("    vita_prof_add_clear((t1 >= t0) ? (t1 - t0) : 0u);")
+    w("}")
+    w("")
+    w("static void vita_prof_glUseProgram(unsigned int program) {")
+    w("    vita_prof_inc_prog();")
+    w("    glUseProgram(program);")
+    w("}")
+    w("")
+    w("static void vita_prof_glVertexAttribPointer(unsigned int index, int size, unsigned int type,")
+    w("                                            unsigned char normalized, int stride, const void *pointer) {")
+    w("    vita_prof_inc_attrib();")
+    w("    glVertexAttribPointer(index, size, type, normalized, stride, pointer);")
+    w("}")
+    w("#endif // VITA_PROFILE")
+    w("")
 
     # SDL3 externs & table
     w("// ---------------------------------------------------------------------------")
     w(f"// Handle 1: SDL3 ({stats['SDL3']['direct']}/{stats['SDL3']['total']} symbols in libSDL3.a)")
     w("// ---------------------------------------------------------------------------")
-    out.extend(emit_extern_decls(sdl3_direct))
+    out.extend(emit_extern_decls(sdl3_direct, prof_syms=set(PROF_SDL3_WRAPPERS.keys())))
     w("")
     w("static const vita_sym_t kSDL3Table[] = {")
     for sym, expr, note in sdl3_entries:
         comment = f" // {note}" if note else ""
-        w(f'    {{ "{sym}", {expr} }},{comment}')
+        if sym in PROF_SDL3_WRAPPERS and sym in sdl3_avail:
+            w("#ifdef VITA_PROFILE")
+            w(f'    {{ "{sym}", (void *)(uintptr_t)&{PROF_SDL3_WRAPPERS[sym]} }}, // prof wrapper')
+            w("#else")
+            w(f'    {{ "{sym}", {expr} }},{comment}')
+            w("#endif")
+        else:
+            w(f'    {{ "{sym}", {expr} }},{comment}')
     w("};")
     w("")
 
@@ -483,12 +698,19 @@ def generate_vitalibs_c(
         f"{stats['GL3']['custom']} shimmed/logged, {stats['GL3']['stub']} no-op stubs)"
     )
     w("// ---------------------------------------------------------------------------")
-    out.extend(emit_extern_decls(gl_direct, skip=FULL_PROTO_GL_SYMS))
+    out.extend(emit_extern_decls(gl_direct, skip=FULL_PROTO_GL_SYMS, prof_syms=set(PROF_GL_WRAPPERS.keys())))
     w("")
     w("static const vita_sym_t kGLTable[] = {")
     for sym, expr, note in gl_entries:
         comment = f" // {note}" if note else ""
-        w(f'    {{ "{sym}", {expr} }},{comment}')
+        if sym in PROF_GL_WRAPPERS and sym in gl_avail:
+            w("#ifdef VITA_PROFILE")
+            w(f'    {{ "{sym}", (void *)(uintptr_t)&{PROF_GL_WRAPPERS[sym]} }}, // prof wrapper')
+            w("#else")
+            w(f'    {{ "{sym}", {expr} }},{comment}')
+            w("#endif")
+        else:
+            w(f'    {{ "{sym}", {expr} }},{comment}')
     w("};")
     w("")
     w("static void *vita_gl_get_proc_address(const char *name) {")
