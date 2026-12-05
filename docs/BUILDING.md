@@ -2,7 +2,7 @@
 
 Everything builds inside Docker, so the host only needs Docker and Git. You don't need Free Pascal, VitaSDK or Python installed locally. Plan for about 4 GB of disk space for the image, the dependencies and the build output.
 
-To test or play the VPK you also need four files from the Jupiter Hell Classic **Steam Demo** (`EA DEMO 0.14D`, engine `0.10.12`): `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
+To test or play the VPK you also need four files from the Jupiter Hell Classic **full Steam release** (`EA version 0.14c`, engine `0.10.12c`): `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
 
 ---
 
@@ -43,7 +43,7 @@ To rebuild the image after changing `fpc-vita.patch`, run `REBUILD_TOOLCHAIN=1 .
 
 | Dependency | Source | Rebuilt when |
 | --- | --- | --- |
-| `.build/drl-jhc` | [chaosforgeorg/drl](https://github.com/chaosforgeorg/drl) tag `0_10_12` with `vita/drl-vita.patch` applied | `drl-vita.patch` changes |
+| `.build/drl-jhc` | [chaosforgeorg/drl](https://github.com/chaosforgeorg/drl) tag `0_10_12c` with `vita/drl-vita.patch` applied | `drl-vita.patch` changes |
 | `.build/fpcvalkyrie-jhc` | [chaosforgeorg/fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie) tag `0_10_12` with `vita/fpcvalkyrie-vita.patch` applied | `fpcvalkyrie-vita.patch` changes |
 | `.build/lua-vita/liblua5.1.a` | PUC Lua 5.1.5 with `vita/lua51-64bit-chunk.patch`, built by `vita/build-lua51.sh` | the patch or `build-lua51.sh` changes |
 | `.build/sdl3mixer-vita/libSDL3_mixer.a` | SDL_mixer `516f7ebd` (WAV and bundled `stb_vorbis` only), built by `vita/build-sdl3mixer.sh` | `build-sdl3mixer.sh` changes |

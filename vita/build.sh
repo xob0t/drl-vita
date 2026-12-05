@@ -86,7 +86,7 @@ mkdir -p "$BUILD_DIR"
 if [ -d "$ROOT/drl-jhc" ]; then
   DRL_DIR="$ROOT/drl-jhc"
 else
-  prepare_tree drl-jhc https://github.com/chaosforgeorg/drl.git 0_10_12 "$VITA_DIR/drl-vita.patch"
+  prepare_tree drl-jhc https://github.com/chaosforgeorg/drl.git 0_10_12c "$VITA_DIR/drl-vita.patch"
   DRL_DIR="$BUILD_DIR/drl-jhc"
 fi
 

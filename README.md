@@ -3,9 +3,9 @@
 A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [DRL](https://github.com/chaosforgeorg/drl) engine and [fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie). It is cross-compiled with Free Pascal 3.2.4 (`arm-embedded`) and runs on vitaGL, SDL3, SDL3_mixer and Lua 5.1.5.
 
 > [!IMPORTANT]
-> **Only the Steam Demo is supported** (`EA DEMO 0.14D`, DRL engine `0.10.12`). The full game does not work yet.
+> `main` targets the **full Steam release** of Jupiter Hell Classic (`EA version 0.14c`, DRL engine `0.10.12c`). For the Steam Demo (`EA DEMO 0.14D`, DRL `0.10.12`), use the [`beta`](../../tree/beta) branch or the [`v0.1.0`](../../releases/tag/v0.1.0) release.
 >
-> **No game assets are included.** You need four files from your own Steam Demo install: `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
+> **No game assets are included.** You need four files from your own Steam install of Jupiter Hell Classic: `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
 
 ## Status
 
@@ -18,7 +18,7 @@ A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [D
 
 1. Use a PS Vita or PS TV with HENkaku/VitaShell and install `ur0:data/libshacccg.suprx`, which you can get with ShaRKBR33D.
 2. Download `jhcvita.vpk` from [Releases](../../releases) and install it with VitaShell (TITLE_ID `JHCV00001`).
-3. Copy `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from the Steam Demo into `ux0:data/jhc/`.
+3. Copy `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from your Steam install of Jupiter Hell Classic into `ux0:data/jhc/`.
 
 Saves go to `ux0:data/jhc/user/` and logs to `ux0:data/jhc/runtime.log` and `ux0:data/jhc/stdout.log`. In Vita3K, put the same four files in `ux0/data/jhc/`.
 
