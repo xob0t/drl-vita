@@ -1,3 +1,23 @@
+diff --git a/src/dfbeing.pas b/src/dfbeing.pas
+index 69288112..90ba92f2 100644
+--- a/src/dfbeing.pas
++++ b/src/dfbeing.pas
+@@ -3398,6 +3398,7 @@ begin
+   finally
+     FreeAndNil ( iTable );
+   end;
++  Result := 0;
+ end;
+ 
+ function lua_being_animate_bump( L: Plua_State ): Integer; cdecl;
+@@ -3414,6 +3415,7 @@ begin
+   with iBeing do
+     if TLevel( iBeing.Parent ).AnimationVisible( Position, iBeing ) then
+       TLevel( iBeing.Parent ).Presentation.addBumpAnimation( VisualTime( iState.ToInteger( 4, 1000 ) ) , 0, UID, Position, iCoord, Sprite, iAmount );
++  Result := 0;
+ end;
+ 
+ function lua_being_send_missile( L: Plua_State ): Integer; cdecl;
 diff --git a/src/dfdata.pas b/src/dfdata.pas
 index 49100e91..67cb664f 100644
 --- a/src/dfdata.pas
@@ -36,6 +56,26 @@ index b52d2e93..4f597418 100644
        else begin
          aResult.Data[i].Value := iValues[i];
          if aStore.IsInitialized then
+diff --git a/src/dflevel.pas b/src/dflevel.pas
+index 5cf745e9..65ba4c9f 100644
+--- a/src/dflevel.pas
++++ b/src/dflevel.pas
+@@ -2130,6 +2130,7 @@ begin
+   if iState.IsNil(2) then Exit(0);
+   iCoord := iState.ToCoord(2);
+   iLevel.CalculateRotation( iCoord );
++  Result := 0;
+ end;
+ 
+ function lua_level_copy_lflags(L: Plua_State): Integer; cdecl;
+@@ -2144,6 +2145,7 @@ begin
+   iCF := iState.ToCoord(2);
+   iCT := iState.ToCoord(3);
+   iLevel.SetLightValue( iCT, iLevel.GetLightValue( iCF ) );
++  Result := 0;
+ end;
+ 
+ function lua_level_set_raw_deco(L: Plua_State): Integer; cdecl;
 diff --git a/src/drl.pas b/src/drl.pas
 index 2b85aade..f61a4f62 100644
 --- a/src/drl.pas
