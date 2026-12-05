@@ -12,6 +12,7 @@ A PS Vita port of [**Jupiter Hell Classic**](https://store.steampowered.com/app/
 - Map tiles are scaled 2× by default. Pinch the front touchscreen with two fingers, or press `L + R + D-Up/D-Down`, to step between 1×, 1.5×, 2× and 3× during play. The choice is saved, and **Settings → Display → Tile size multiplier** offers the same sizes and 4×.
 - Fire, lava, plasma and lights get a soft bloom glow (**Settings → Display → Bloom**, on by default).
 - The camera keeps a Right Stick pan when you move, nudging only to keep you 2.5 tiles from the screen edges (**Settings → Display → Relative camera**, on by default). `L + R + Cross` re-centers it.
+- PlayStation button glyphs throughout the UI, a Vita-adapted in-game **Help** screen, and a live `L` / `R` / `L + R` chord bar above the HUD (**Settings → Gameplay → Hide hints** turns it off).
 - Text entry uses the Vita on-screen keyboard (IME). Audio and saves work.
 - 41 local PS Vita trophies (1 Platinum plus the 40 Steam achievements). On retail firmware they need the NoTrpDrm plugin; without it the game runs without trophies. See [`docs/TROPHIES.md`](docs/TROPHIES.md).
 
@@ -22,23 +23,6 @@ A PS Vita port of [**Jupiter Hell Classic**](https://store.steampowered.com/app/
 3. Copy `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from your Steam install of Jupiter Hell Classic into `ux0:data/jhc/`.
 
 Saves go to `ux0:data/jhc/user/`. Each launch writes a log to `ux0:data/jhc/jhc.log`, and the previous launch's log moves to `jhc.old.log`. The log covers boot, trophies, engine and Lua messages and per-level performance. Attach both files to [bug reports](../../issues/new/choose). In Vita3K, put the same four files in `ux0/data/jhc/`.
-
-## Controls
-
-| Input | Gameplay | Menus |
-| --- | --- | --- |
-| **Left Stick** + **Cross** | Move in the stick direction (Cross alone waits a turn) | Navigate / Confirm |
-| **Circle** | Use / pick up / take stairs | Cancel |
-| **Square** | Fire | Swap item |
-| **Triangle** | Reload | Drop item |
-| **Right Stick** | Pan the camera | Navigate |
-| **D-pad** | Move the targeting cursor | Navigate |
-| **Front touch** (two-finger pinch) | Zoom tiles in/out | – |
-| **L** | Run / quickslot modifier | Quickslot modifier |
-| **R** | Alternate-action modifier (alt fire, alt reload, alt pickup) | Alternate action |
-| **Start** / **Select** | Player screen / in-game menu | Close / back |
-
-**Chords:** `L + D-pad` uses quickslots 1–4 (in the inventory it assigns them), `L + Triangle` swaps weapons, `L + Circle` uses the active skill, `L + Square` unloads, and `R + D-Left/Right` cycles targets. `L + R + D-Up/D-Down` zooms the tiles in/out and `L + R + Cross` re-centers the camera; neither takes a turn. In the inventory, `R + Cross` inspects an item and `R + Triangle` unloads and drops it. While you hold `L` or `R` in a game, a bar above the HUD lists these chords; **Settings → Gameplay → Hide hints** turns it off.
 
 ## Building from Source
 
