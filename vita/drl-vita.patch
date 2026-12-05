@@ -493,7 +493,7 @@ index 8e0c9b6f..b8024b2d 100644
  
  function IsControllerButton( aButton : TIOPadButton ) : Boolean;
 diff --git a/src/drlgfxio.pas b/src/drlgfxio.pas
-index 6b82f789..478726df 100644
+index 6b82f789..e89c1fef 100644
 --- a/src/drlgfxio.pas
 +++ b/src/drlgfxio.pas
 @@ -64,6 +64,12 @@ type
@@ -546,7 +546,7 @@ index 6b82f789..478726df 100644
 +// D-pad, D-pad Up/Down/Left/Right, L, R.
 +const VitaPadGlyphs : array[ Ord( VGLYPH_FIRST )..Ord( VGLYPH_LAST ), 0..6 ] of Byte = (
 +  ( $C3, $66, $3C, $18, $3C, $66, $C3 ), // Cross
-+  ( $3C, $66, $C3, $C3, $C3, $66, $C3 ), // Circle
++  ( $3C, $66, $C3, $C3, $C3, $66, $3C ), // Circle
 +  ( $FF, $C3, $C3, $C3, $C3, $C3, $FF ), // Square
 +  ( $18, $3C, $66, $66, $C3, $C3, $FF ), // Triangle
 +  ( $3C, $3C, $FF, $E7, $FF, $3C, $3C ), // D-pad
