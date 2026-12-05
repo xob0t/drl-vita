@@ -14,6 +14,9 @@ native/shots/
 vita/shots/
 vita/livearea/
 
+# Generated trophy pack and Steam achievement cache (names, icons: copyrighted, fetched at build time)
+vita/trophies/
+
 # Build outputs, binaries, logs, crash dumps
 out/
 **/out/

@@ -107,6 +107,9 @@ extern unsigned char glIsEnabled(unsigned int cap);
 // Boot loading screen (vitaboot.c); replaces vitaGL's built-in splashscreen.
 extern void vita_boot_screen_show(void);
 
+// Local PS Vita trophies (vitatrophy.c): SceNpTrophySetupDialog runs before the boot screen.
+extern void vita_trophies_init(void);
+
 // VitaGL lifecycle helpers for vsdlio.pas (VitaSDK's libSDL3.a has no GL backend).
 static int g_vita_gl_inited = 0;
 
@@ -144,6 +147,8 @@ int vita_gl_init(int width, int height) {
         SCE_GXM_MULTISAMPLE_NONE);
     g_vita_gl_inited = 1;
     sceClibPrintf("[vitalibs] vitaGL initialized (%dx%d, clamped=%u)\n", width, height, (unsigned)clamped);
+    // Trophy setup dialog first, so the boot screen painted next stays up for the whole WAD load.
+    vita_trophies_init();
     vita_boot_screen_show();
     return 1;
 }

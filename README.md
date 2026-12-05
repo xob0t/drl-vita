@@ -13,6 +13,7 @@ A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [D
 - Cold boot to the title screen takes about 23–33 s. A custom loading screen shows while the game data loads.
 - Map tiles are scaled 1.5× by default. You can change this in the settings under **Tile size multiplier**.
 - Text entry uses the Vita on-screen keyboard (IME). Audio and saves work.
+- 41 local PS Vita trophies (1 Platinum plus the 40 Steam achievements). On retail firmware they need the NoTrpDrm plugin; without it the game runs without trophies. See [`docs/TROPHIES.md`](docs/TROPHIES.md).
 
 ## Install
 
@@ -61,7 +62,7 @@ The first build sets up the FPC 3.2.4 cross-compiler image. It then fetches and 
 | Path | Contents |
 | --- | --- |
 | `fpc-toolchain/` | Dockerfile and patch for the FPC 3.2.4 `arm-embedded` cross-compiler |
-| `vita/` | Build script, Pascal/C runtime shims, boot screen, profiler, LiveArea generator, and patches for DRL, fpcvalkyrie and Lua |
+| `vita/` | Build script, Pascal/C runtime shims, boot screen, profiler, LiveArea and trophy generators, and patches for DRL, fpcvalkyrie and Lua |
 | `hello/` | Standalone FPC runtime and file I/O self-test VPK |
 | `native/` | Native Linux DRL build for checking engine/data compatibility |
 

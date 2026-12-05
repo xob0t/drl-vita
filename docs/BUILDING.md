@@ -65,9 +65,15 @@ Unless you set `SKIP_LIVEAREA=1`, the build runs `python3 livearea.py` in the co
 
 The script skips regeneration when `vita/livearea/stamp.txt` matches its inputs. Pass `--force` to regenerate anyway. Nothing in `vita/livearea/` is committed. If the download fails, for example because the machine is offline, the build prints a warning and packs the VPK without the art. In that case the boot screen falls back to a generated title card. With `REQUIRE_LIVEAREA=1` the build fails instead.
 
-### 4. Compile, link and package
+### 4. Trophy pack (`vita/trophies.py`)
 
-The build compiles DRL, fpcvalkyrie and the needed FCL packages with `ppcrossarm -Cn`, and the C shims (`main.c`, `vitafs.c`, `vitalibs.c`, `vitaboot.c`, plus `vitaprof.c` when `PROFILE=1`) with `arm-vita-eabi-gcc`. It links `drl.elf` with `--defsym=__sce_headroom=0x10000`, writes `param.sfo` (`APP_VER`, `VERSION=01.00`) and packs the VPK, including `vita/template.xml` and the LiveArea PNGs when they exist.
+Unless you set `SKIP_TROPHIES=1`, the build runs `python3 trophies.py build`. It downloads the names, descriptions, unlock percentages and icons of the 40 Steam achievements into `vita/trophies/cache/` (once; later builds reuse the cache while its SHA-256 stamp matches) and writes `vita/trophies/TROPHY.TRP` and `vita/trophies/trophies.tsv`. Trophy IDs come from the committed `vita/trophies.lock`. When Steam can't be reached the script reuses the cache, or draws placeholder icons if there is none, so offline builds still get a working trophy pack. Nothing in `vita/trophies/` is committed. See [`TROPHIES.md`](TROPHIES.md) for the runtime side and the `verify` and `dump` commands.
+
+### 5. Compile, link and package
+
+The build compiles DRL, fpcvalkyrie and the needed FCL packages with `ppcrossarm -Cn`, and the C shims (`main.c`, `vitafs.c`, `vitalibs.c`, `vitaboot.c`, `vitatrophy.c`, plus `vitaprof.c` when `PROFILE=1`) with `arm-vita-eabi-gcc`. It links `drl.elf` with `--defsym=__sce_headroom=0x10000`, writes `param.sfo` (`APP_VER`, `VERSION=01.00`) and packs the VPK, including `vita/template.xml`, the LiveArea PNGs and the trophy pack when they exist.
+
+`APP_VER` comes from the latest `vX.Y.Z` release tag, via `vita/app_ver.sh`: the major digit becomes `0M` and the minor and patch digits become `mp`, so `v0.1.0` gives `00.10`, `v0.2.0` gives `00.20` and `v1.2.1` gives `01.21` (`vX.Y` gives `0X.Y0`). Without a matching tag, or when a part is above 9, it is `01.00`. The script runs `git` with `safe.directory` set, so it also works on a bind-mounted workspace owned by another user. A source tree without `.git` (or a clone without tags) gets `01.00`.
 
 ---
 
@@ -80,9 +86,11 @@ Set these as environment variables for `./build.sh`, or pass them with `-e` to `
 | `MODE` | `gfx` | `headless` builds without SDL3 or vitaGL (`-dVITA_HEADLESS`). The ELF is about 3.8 MB and is meant for checking that the engine boots. |
 | `USE_SDL3_MIXER` | `1` | `0` leaves out SDL3_mixer, and with it audio. |
 | `PROFILE` | `0` | `1` links the microsecond profiler (`vitaprof.c`), which writes per-stage timings and boot marks to `ux0:data/jhc/perf.log`. Release builds contain no `vita_prof` symbols. |
-| `APP_VER` | `01.00` | `param.sfo` app version. It must have the form `XX.YY`. |
+| `APP_VER` | from the latest tag | `param.sfo` app version, `XX.YY`. By default it is derived from the latest `vX.Y.Z` tag (`v0.1.0` → `00.10`), or `01.00` without one. |
 | `SKIP_LIVEAREA` | `0` | `1` skips running `livearea.py`. Art that was already generated is still packed. |
 | `REQUIRE_LIVEAREA` | `0` | `1` fails the build if LiveArea art can't be generated or packed. The release workflow sets this. |
+| `SKIP_TROPHIES` | `0` | `1` builds the VPK without trophies: `trophies.py` doesn't run and no trophy pack is packed. |
+| `REQUIRE_TROPHIES` | `0` | `1` fails the build if the trophy pack can't be generated or packed. The release workflow sets this. |
 | `EXTRA_DEFS` | empty | Extra flags for `ppcrossarm`. |
 | `REBUILD_TOOLCHAIN` | `0` | `./build.sh` only: rebuild the `fpc-vita` image. |
 
@@ -100,13 +108,13 @@ docker run --rm -e USE_SDL3_MIXER=0 -v "$PWD:/w" -w /w/vita fpc-vita sh build.sh
 
 1. builds the `fpc-vita` image, caching its layers in the GitHub Actions cache
 2. restores `.build/lua-vita` and `.build/sdl3mixer-vita` from the cache
-3. runs `vita/build.sh` with `REQUIRE_LIVEAREA=1` and `PROFILE=0`, taking `APP_VER` from the tag (`v1.2` becomes `01.02`, and anything else becomes `01.00`)
-4. checks that the VPK contains `eboot.bin`, `param.sfo`, `icon0.png`, `pic0.png` and the LiveArea `bg0.png`, `gate.png` and `template.xml`, and that `drl.elf` has no profiler symbols
+3. checks out the full history so tags are available, and runs `vita/build.sh` with `REQUIRE_LIVEAREA=1`, `REQUIRE_TROPHIES=1` and `PROFILE=0`, taking `APP_VER` from the latest tag (`v0.2.0` becomes `00.20`)
+4. checks that the VPK contains `eboot.bin`, `param.sfo`, `icon0.png`, `pic0.png`, the LiveArea `bg0.png`, `gate.png` and `template.xml`, `sce_sys/trophy/JHCV00001_00/TROPHY.TRP` and `trophies.tsv`, that the trophy pack passes `trophies.py verify`, and that `drl.elf` has no profiler symbols
 5. uploads `jhcvita.vpk` and `jhcvita.vpk.sha256` as a workflow artifact and, for tag runs, attaches them to a GitHub Release
 
 ```sh
-git tag v1.0
-git push origin v1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ---

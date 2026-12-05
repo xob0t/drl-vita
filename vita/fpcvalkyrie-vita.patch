@@ -3042,6 +3042,54 @@ index ce27719..6b10402 100644
  
  procedure TSpriteEngine.SetScale( aScale : Byte );
  begin
+diff --git a/src/vstoreinterface.pas b/src/vstoreinterface.pas
+index ad52de6..d6ac915 100644
+--- a/src/vstoreinterface.pas
++++ b/src/vstoreinterface.pas
+@@ -62,6 +62,32 @@ implementation
+ 
+ uses sysutils, vsteam, vdebug;
+ 
++{$IFDEF VITA}
++// Local PS Vita trophies (jhc-vita vita/vitatrophy.c). Unlocks are queued to a
++// background thread; achievement keys map to trophy IDs through app0:trophies.tsv.
++function vita_trophies_is_ready : LongInt; cdecl; external name 'vita_trophies_is_ready';
++function vita_trophies_unlock( aKey : PChar ) : LongInt; cdecl; external name 'vita_trophies_unlock';
++
++type TVitaStore = class( TStoreInterface )
++public
++  // IsSteam stays False, so Workshop, overlay and store pages are never used.
++  function IsInitialized : Boolean; override;
++protected
++  // True only when the trophy was newly queued (already unlocked keys return False).
++  function DoSetAchievement( const aID : Ansistring ) : Boolean; override;
++end;
++
++function TVitaStore.IsInitialized : Boolean;
++begin
++  Exit( vita_trophies_is_ready() <> 0 );
++end;
++
++function TVitaStore.DoSetAchievement( const aID : Ansistring ) : Boolean;
++begin
++  Exit( vita_trophies_unlock( PChar( aID ) ) <> 0 );
++end;
++{$ENDIF}
++
+ constructor TModInfo.Create( aFolder : Ansistring; aID : QWord );
+ begin
+   FFolder := aFolder;
+@@ -70,6 +96,10 @@ end;
+ 
+ class function TStoreInterface.CreateDefault : TStoreInterface;
+ begin
++{$IFDEF VITA}
++  vdebug.Log('TStoreInterface : PS Vita, using local trophies');
++  Exit( TVitaStore.Create );
++{$ENDIF}
+   if TSteam.TryLoadLibrary then
+     Exit( TSteam.Create );
+   vdebug.Log('TStoreInterface : no store API detected, initializing stub');
 diff --git a/src/vtextures.pas b/src/vtextures.pas
 index c7232d1..0329047 100644
 --- a/src/vtextures.pas

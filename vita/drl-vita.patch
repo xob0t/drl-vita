@@ -1,3 +1,24 @@
+diff --git a/src/dfhof.pas b/src/dfhof.pas
+index b52d2e93..4f597418 100644
+--- a/src/dfhof.pas
++++ b/src/dfhof.pas
+@@ -992,7 +992,15 @@ begin
+   for i := 0 to iSize-1 do
+   begin
+     if iValues[i] = aResult.Data[i].Value
+-      then aResult.Data[i].Value := 0
++      then begin
++        aResult.Data[i].Value := 0;
++        {$IFDEF VITA}
++        // Re-send ranks earned before trophies were installed (or from an
++        // imported save). Trophies already unlocked are no-ops in vitatrophy.c.
++        if ( iValues[i] > 0 ) and aStore.IsInitialized then
++          HandleAchievements( aStore, aResult.Data[i].ID, iValues[i] );
++        {$ENDIF}
++      end
+       else begin
+         aResult.Data[i].Value := iValues[i];
+         if aStore.IsInitialized then
 diff --git a/src/drl.pas b/src/drl.pas
 index 2b85aade..f61a4f62 100644
 --- a/src/drl.pas

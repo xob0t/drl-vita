@@ -25,9 +25,14 @@ MODE="${MODE:-gfx}"
 USE_SDL3_MIXER="${USE_SDL3_MIXER:-1}"
 PROFILE="${PROFILE:-0}"
 EXTRA_DEFS="${EXTRA_DEFS:-}"
-APP_VER="${APP_VER:-01.00}"
 SKIP_LIVEAREA="${SKIP_LIVEAREA:-0}"
 REQUIRE_LIVEAREA="${REQUIRE_LIVEAREA:-0}"
+SKIP_TROPHIES="${SKIP_TROPHIES:-0}"
+REQUIRE_TROPHIES="${REQUIRE_TROPHIES:-0}"
+# APP_VER defaults to the latest vX.Y.Z release tag (v0.1.0 -> 00.10, see app_ver.sh).
+if [ -z "${APP_VER:-}" ]; then
+  APP_VER="$(sh "$VITA_DIR/app_ver.sh" "$ROOT")"
+fi
 
 case "$APP_VER" in
   [0-9][0-9].[0-9][0-9]) ;;
@@ -126,6 +131,18 @@ elif ! python3 livearea.py; then
   echo "Warning: LiveArea art generation failed (offline?); packing without new art" >&2
 fi
 
+# Trophy pack (vita/trophies/TROPHY.TRP + trophies.tsv). trophies.py falls back to the cache, or to
+# generated placeholder icons, when Steam is unreachable; it only fails on a broken trophies.lock.
+if [ "$SKIP_TROPHIES" = "1" ]; then
+  echo "SKIP_TROPHIES=1: building the VPK without trophies"
+elif ! python3 trophies.py build; then
+  if [ "$REQUIRE_TROPHIES" = "1" ]; then
+    echo "ERROR: trophy pack generation failed and REQUIRE_TROPHIES=1" >&2
+    exit 1
+  fi
+  echo "Warning: trophy pack generation failed; packing without trophies" >&2
+fi
+
 if [ "$PROFILE" = "1" ]; then
   PPC_PROF_DEFS="-dVITA_PROFILE"
   CC_PROF_DEFS="-DVITA_PROFILE"
@@ -160,6 +177,7 @@ case "$MODE" in
       -lSceAudio_stub -lSceAudioIn_stub -lSceSysmodule_stub -lSceIofilemgr_stub \
       -lSceCommonDialog_stub -lSceTouch_stub -lSceHid_stub -lSceMotion_stub \
       -lScePower_stub -lSceProcessmgr_stub -lSceCamera_stub -lSceRtc_stub \
+      -lSceNpManager_stub_weak -lSceNpTrophy_stub_weak \
       -lstdc++ -lpthread -lm -lc"
     ;;
   *)
@@ -186,6 +204,7 @@ arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/main.o main.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS $CC_PROF_DEFS -o out/vitafs.o vitafs.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS $CC_PROF_DEFS -o out/vitalibs.o vitalibs.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitaboot.o vitaboot.c
+arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitatrophy.o vitatrophy.c
 if [ "$PROFILE" = "1" ]; then
   arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/vitaprof.o vitaprof.c
 fi
@@ -193,7 +212,7 @@ fi
 echo "=== Linking drl.elf (MODE=$MODE, PROFILE=$PROFILE) ==="
 RTL_OBJS="$(ls $RTL/rtl/*.o | grep -v allwinner_a20) $(ls $RTL/rtl-extra/*.o 2>/dev/null || true)"
 arm-vita-eabi-gcc -Wl,-q -Wl,--gc-sections -Wl,--defsym=__sce_headroom=0x10000 -o out/drl.elf \
-  out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o $PROF_OBJ \
+  out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o out/vitatrophy.o $PROF_OBJ \
   out/u/*.o \
   $RTL_OBJS \
   "$LUA_DIR/liblua5.1.a" \
@@ -202,24 +221,34 @@ arm-vita-eabi-gcc -Wl,-q -Wl,--gc-sections -Wl,--defsym=__sce_headroom=0x10000 -
 echo "=== Packaging VPK (APP_VER=$APP_VER) ==="
 vita-elf-create out/drl.elf out/drl.velf
 vita-make-fself -s out/drl.velf out/eboot.bin
+# No NP_COMMUNICATION_ID in param.sfo: the firmware finds app0:sce_sys/trophy/<comm id>/TROPHY.TRP
+# from the SceNpCommunicationId that vitatrophy.c passes to sceNpTrophyCreateContext.
 vita-mksfoex -s TITLE_ID=JHCV00001 -s APP_VER="$APP_VER" -s VERSION=01.00 "Jupiter Hell Classic" out/param.sfo
+set --
 if [ -f livearea/icon0.png ] && [ -f livearea/bg0.png ] && \
    [ -f livearea/gate.png ] && [ -f livearea/pic0.png ] && \
    [ -f template.xml ]; then
   echo "Including LiveArea artwork from vita/livearea/"
-  vita-pack-vpk -s out/param.sfo -b out/eboot.bin \
+  set -- "$@" \
     -a livearea/icon0.png=sce_sys/icon0.png \
     -a livearea/pic0.png=sce_sys/pic0.png \
     -a livearea/bg0.png=sce_sys/livearea/contents/bg0.png \
     -a livearea/gate.png=sce_sys/livearea/contents/gate.png \
-    -a template.xml=sce_sys/livearea/contents/template.xml \
-    out/jhcvita.vpk
+    -a template.xml=sce_sys/livearea/contents/template.xml
+elif [ "$REQUIRE_LIVEAREA" = "1" ]; then
+  echo "ERROR: LiveArea artwork missing in vita/livearea/ and REQUIRE_LIVEAREA=1" >&2
+  exit 1
 else
-  if [ "$REQUIRE_LIVEAREA" = "1" ]; then
-    echo "ERROR: LiveArea artwork missing in vita/livearea/ and REQUIRE_LIVEAREA=1" >&2
-    exit 1
-  fi
   echo "Note: LiveArea artwork not found in vita/livearea/; packing VPK without LiveArea art."
-  vita-pack-vpk -s out/param.sfo -b out/eboot.bin out/jhcvita.vpk
 fi
+if [ "$SKIP_TROPHIES" != "1" ] && [ -f trophies/TROPHY.TRP ] && [ -f trophies/trophies.tsv ]; then
+  echo "Including trophy pack from vita/trophies/ (JHCV00001_00)"
+  set -- "$@" \
+    -a trophies/TROPHY.TRP=sce_sys/trophy/JHCV00001_00/TROPHY.TRP \
+    -a trophies/trophies.tsv=trophies.tsv
+elif [ "$SKIP_TROPHIES" != "1" ] && [ "$REQUIRE_TROPHIES" = "1" ]; then
+  echo "ERROR: trophy pack missing in vita/trophies/ and REQUIRE_TROPHIES=1" >&2
+  exit 1
+fi
+vita-pack-vpk -s out/param.sfo -b out/eboot.bin "$@" out/jhcvita.vpk
 ls -lh out/drl.elf out/jhcvita.vpk
