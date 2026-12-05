@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to **jhc-vita** are documented here.
+Each `## [vX.Y.Z]` section is automatically included in the corresponding GitHub Release notes.
+
+## [v1.0.2] - 2026-12-05
+
+### Fixed
+- Fixed a hard crash (`TPlayer.LevelEnter` null parent dereference) on floor transitions into mirrored architectural levels (such as CRI Lab / Io floors using `generator.mirror_horizontally()`).
+- Added missing `Result := 0` returns to four DRL Lua callbacks (`lua_level_copy_lflags`, `lua_level_fix_rotation`, `lua_being_set_marker`, and `lua_being_animate_bump`). On PS Vita, uninitialized stack values with bit 31 set were interpreted by Lua 5.1.5 as a coroutine yield (`PCRYIELD`), silently aborting level generation before placing the player.
+
+## [v1.0.1] - 2026-12-05
+
+### Performance
+- Sped up the `fpcvalkyrie` Lua coordinate, area, and object bridge on PS Vita (zero-allocation key dispatch, cached metatables and registry refs, direct iterator upvalue pointers, and single-lookup position resolution).
+- Nearly doubled the speed of heavy Lua level-tick scripts such as Europa acid/lava flood ticks (`~106 ms` → `~56 ms`), reducing per-turn stutter on flood levels.
+
+## [v1.0.0] - 2026-12-05
+
+### Added
+- **Full Steam release support** (`EA version 0.14c` / DRL `0.10.12c`), while remaining compatible with the **Steam Demo** (`EA DEMO 0.14D`) in a single VPK.
+- **Local PS Vita trophies** (`JHCV00001_00/TROPHY.TRP`, 40 mapped trophies, requires NoTrpDrm on retail firmware) and tag-derived `APP_VER`.
+- **PlayStation button glyphs** (2px-bold Cross, Circle, Square, Triangle, D-pad, triggers, and analog stick icons) and a Vita chord bar.
+- **Pinch-to-zoom & `L+R` tile zoom**, relative camera mode, and `2x` default automatic tile size multiplier.
+- **Rotating `ux0:data/jhc/jhc.log`** with lightweight always-on performance lines and a GitHub bug report template.
+
+### Performance & UX
+- Added a **per-layer static terrain quad cache**, branchless Cg sprite shader, automatic no-outline shader variant, and **quarter-res bloom**, bringing dense levels with Bloom enabled up to 60 FPS on hardware.
+- Trimmed the Settings menu to Vita-relevant options with instant Settings exit (avoiding unnecessary texture reloads).
+
+### Fixed
+- Fixed the Circle glyph bottom-row pixel typo.
+
+## [v0.1.0] - 2026-12-04
+
+### Added
+- Initial public PS Vita port of Jupiter Hell Classic (**Steam Demo** `EA DEMO 0.14D` / DRL `0.10.12`).
+- Native ARMv7-A hard-float FPC 3.2.4 + vitaGL + SDL3 + SDL3_mixer + patched Lua 5.1.5 build, LiveArea artwork packaging, custom boot loading screen, and one-command Docker build + GitHub Actions release workflow.
