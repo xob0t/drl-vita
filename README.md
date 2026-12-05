@@ -7,7 +7,7 @@ A PS Vita port of [**Jupiter Hell Classic**](https://store.steampowered.com/app/
 
 ## Status
 
-- Runs at a locked **60 FPS** on a real PS Vita and in Vita3K: title screen, menus, Callisto L1 exploration, combat and inventory.
+- Mostly holds **60 FPS** on a real PS Vita (title screen, menus, exploration, combat and inventory), dipping below 60 FPS in some dense scenes (for example, rooms packed with animated fluids or heavy turn/lighting updates).
 - Cold boot to the title screen takes about 23–33 s. A custom loading screen shows while the game data loads.
 - Map tiles are scaled 2× by default. Pinch the front touchscreen with two fingers, or press `L + R + D-Up/D-Down`, to step between 1×, 1.5×, 2× and 3× during play. The choice is saved, and **Settings → Display → Tile size multiplier** offers the same sizes and 4×.
 - Fire, lava, plasma and lights get a soft bloom glow (**Settings → Display → Bloom**, on by default).

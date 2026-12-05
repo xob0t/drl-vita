@@ -237,7 +237,7 @@ An audit of all `packed record` types across `drl` and `fpcvalkyrie` identified 
 
 | Metric | Real PS Vita (`444/222/222/166 MHz`) | Vita3K |
 | --- | --- | --- |
-| Framerate (title, main menu, Callisto L1, combat, inventory) | Locked **60 FPS** | Locked **60 FPS** |
+| Framerate (title, menus, typical gameplay) | Mostly **60 FPS** (dips below in dense scenes) | **60 FPS** |
 | Cold boot to title | **~23–33 s** (was ~57 s) | ~5–10 s |
 | Newlib heap used / free | **22.5 MB** used / **70.6 MB** free | Fits comfortably in 128 MB cap |
 | Free OS memory headroom | **31 MB** user, **8 MB** CDRAM, **8 MB** PHYCONT | — |
@@ -247,7 +247,7 @@ An audit of all `packed record` types across `drl` and `fpcvalkyrie` identified 
 
 ## 7. Real-Hardware Performance (60 FPS) & Boot Time
 
-Two optimization rounds, both measured on a real PS Vita with the `PROFILE=1` profiler, took the port from 43–44 FPS on the title screen to a locked 60 FPS on the title screen, main menu, Callisto L1, combat, and inventory, and cut cold boot from ~57 s to ~23–33 s.
+Three optimization rounds, measured on a real PS Vita with the `PROFILE=1` profiler, took the port from 43–44 FPS on the title screen to mostly holding 60 FPS across menus and gameplay (with occasional dips below 60 FPS in dense scenes such as rooms packed with animated fluids), and cut cold boot from ~57 s to ~23–33 s.
 
 ### Round 1: Boot & Frame Pacing
 
@@ -260,7 +260,7 @@ Two optimization rounds, both measured on a real PS Vita with the `PROFILE=1` pr
 - **`SpriteMap` viewport culling**: `drlspritemap.pas` computes the visible tile bounds (plus a 1-tile margin for large sprites, wall caps, decals, and screen shake) and only pushes terrain, decals, and objects inside them. Wall and liquid transition generation exits early when no neighbour can produce a transition (~98% of walls).
 - **Light map cache**: Cell lights for the visible area are cached once per update, and each vertex light is the average of 4 cached values instead of being recomputed per tile.
 - **Console quad batching**: `vglconsole.pas` replaces the full-screen data-texture shader with CPU-built quads for non-empty cells only (24-byte naturally aligned vertices), rebuilt and re-uploaded only when cells or the visible cursor change.
-- **Sprite shaders**: The Cg sprite fragment shaders `discard` transparent pixels right after the first texture fetch, use half precision for colour/lighting, and only sample `uoutline` for sprites that actually draw an outline (non-emissive pixels with an outline glow colour).
+- **Terrain quad cache & sprite shaders**: `drlspritemap.pas` / `vspriteengine.pas` cache terrain quads per layer and copy them back when view, lighting, map, water flow and animated decos have not changed. The Cg sprite fragment shaders `discard` transparent pixels right after the first texture fetch, use branchless selects and half precision for colour/lighting, and automatically use a no-outline shader variant on layers with no outline glow queued that frame.
 - **Tile size**: `Automatic` tile size picks the `x2` multiplier on Vita (`FTileMult := 3`), which reads well on the 5" screen; players can change it under **Tile size multiplier**.
 
 ### Profiler (`PROFILE=1`)
