@@ -1681,19 +1681,38 @@ index 1671094..8a9c350 100644
      HandleEvents;
    end;
 diff --git a/src/vioevent.pas b/src/vioevent.pas
-index 2de6300..5b02b5e 100644
+index 2de6300..6ed841a 100644
 --- a/src/vioevent.pas
 +++ b/src/vioevent.pas
-@@ -57,11 +57,19 @@ const IOPadAxisNames : array[TIOPadAxis] of AnsiString =
+@@ -57,11 +57,38 @@ const IOPadAxisNames : array[TIOPadAxis] of AnsiString =
  const IOPadButtonNames : array[TIOPadButton] of AnsiString =
    ( 'INVALID', 'A', 'B', 'X', 'Y', 'BACK', 'GUIDE', 'START', 'LEFTSTICK', 'RIGHTSTICK', 'LEFTSHOULDER', 'RIGHTSHOULDER', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'MISC1', 'RIGHTPADDLE1', 'LEFTPADDLE1', 'RIGHTPADDLE2', 'LEFTPADDLE2', 'TOUCHPAD', 'MISC2', 'MISC3', 'MISC4', 'MISC5', 'MISC6', 'LEFTTRIGGER', 'RIGHTTRIGGER' );
  
 +{$IFDEF VITA}
++// PS Vita button glyphs. The game draws them over CP437 codes 224..234 (the
++// Greek/math block, which DRL never prints) in both console fonts at startup,
++// see StampVitaPadGlyphs in drlgfxio. Plain characters with no VTIG markup, so
++// they take the color of the surrounding {!...} highlight.
++const
++  VGLYPH_CROSS    = #224;
++  VGLYPH_CIRCLE   = #225;
++  VGLYPH_SQUARE   = #226;
++  VGLYPH_TRIANGLE = #227;
++  VGLYPH_DPAD     = #228;
++  VGLYPH_DUP      = #229;
++  VGLYPH_DDOWN    = #230;
++  VGLYPH_DLEFT    = #231;
++  VGLYPH_DRIGHT   = #232;
++  VGLYPH_L        = #233;
++  VGLYPH_R        = #234;
++  VGLYPH_FIRST    = VGLYPH_CROSS;
++  VGLYPH_LAST     = VGLYPH_R;
++
 +const IOPadButtonDisplayNames : array[TIOPadButton] of AnsiString =
-+  ( 'Invalid', 'Cross', 'Circle', 'Square', 'Triangle', 'Select', 'PS', 'Start', 'Left Stick', 'Right Stick', 'L', 'R', 'D-pad Up', 'D-pad Down', 'D-pad Left', 'D-pad Right', 'Misc 1', 'Right Paddle 1', 'Left Paddle 1', 'Right Paddle 2', 'Left Paddle 2', 'Touchpad', 'Misc 2', 'Misc 3', 'Misc 4', 'Misc 5', 'Misc 6', 'L2', 'R2' );
++  ( 'Invalid', VGLYPH_CROSS+' Cross', VGLYPH_CIRCLE+' Circle', VGLYPH_SQUARE+' Square', VGLYPH_TRIANGLE+' Triangle', 'Select', 'PS', 'Start', 'Left Stick', 'Right Stick', VGLYPH_L+' L', VGLYPH_R+' R', VGLYPH_DUP+' D-pad Up', VGLYPH_DDOWN+' D-pad Down', VGLYPH_DLEFT+' D-pad Left', VGLYPH_DRIGHT+' D-pad Right', 'Misc 1', 'Right Paddle 1', 'Left Paddle 1', 'Right Paddle 2', 'Left Paddle 2', 'Touchpad', 'Misc 2', 'Misc 3', 'Misc 4', 'Misc 5', 'Misc 6', 'L2', 'R2' );
 +
 +const IOPadButtonShortNames : array[TIOPadButton] of AnsiString =
-+  ( 'none', 'X', 'O', 'Sq', 'Tr', 'Sel', 'PS', 'Start', 'L3', 'R3', 'L', 'R', 'D^', 'Dv', 'D<', 'D>', 'M1', 'RP1', 'LP1', 'RP2', 'LP2', 'TP', 'M2', 'M3', 'M4', 'M5', 'M6', 'L2', 'R2' );
++  ( 'none', VGLYPH_CROSS, VGLYPH_CIRCLE, VGLYPH_SQUARE, VGLYPH_TRIANGLE, 'Sel', 'PS', 'Start', 'L3', 'R3', VGLYPH_L, VGLYPH_R, VGLYPH_DUP, VGLYPH_DDOWN, VGLYPH_DLEFT, VGLYPH_DRIGHT, 'M1', 'RP1', 'LP1', 'RP2', 'LP2', 'TP', 'M2', 'M3', 'M4', 'M5', 'M6', 'L2', 'R2' );
 +{$ELSE}
  const IOPadButtonDisplayNames : array[TIOPadButton] of AnsiString =
    ( 'Invalid', 'A', 'B', 'X', 'Y', 'Back', 'Guide', 'Start', 'Left Stick', 'Right Stick', 'Left Bumper', 'Right Bumper', 'D-pad Up', 'D-pad Down', 'D-pad Left', 'D-pad Right', 'Misc 1', 'Right Paddle 1', 'Left Paddle 1', 'Right Paddle 2', 'Left Paddle 2', 'Touchpad', 'Misc 2', 'Misc 3', 'Misc 4', 'Misc 5', 'Misc 6', 'Left Trigger', 'Right Trigger' );

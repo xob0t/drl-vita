@@ -38,7 +38,7 @@ Saves go to `ux0:data/jhc/user/`. Each launch writes a log to `ux0:data/jhc/jhc.
 | **R** | Alternate-action modifier (alt fire, alt reload, alt pickup) | Alternate action |
 | **Start** / **Select** | Player screen / in-game menu | Close / back |
 
-**Chords:** `L + D-pad` uses quickslots 1–4 (in the inventory it assigns them), `L + Triangle` swaps weapons, `L + Circle` uses the active skill, `L + Square` unloads, and `R + D-Left/Right` cycles targets. `L + R + D-Up/D-Down` zooms the tiles in/out and `L + R + Cross` re-centers the camera; neither takes a turn. In the inventory, `R + Cross` inspects an item and `R + Triangle` unloads and drops it.
+**Chords:** `L + D-pad` uses quickslots 1–4 (in the inventory it assigns them), `L + Triangle` swaps weapons, `L + Circle` uses the active skill, `L + Square` unloads, and `R + D-Left/Right` cycles targets. `L + R + D-Up/D-Down` zooms the tiles in/out and `L + R + Cross` re-centers the camera; neither takes a turn. In the inventory, `R + Cross` inspects an item and `R + Triangle` unloads and drops it. While you hold `L` or `R` in a game, a bar above the HUD lists these chords; **Settings → Gameplay → Hide hints** turns it off.
 
 ## Building from Source
 
