@@ -1,3 +1,20 @@
+diff --git a/src/dfdata.pas b/src/dfdata.pas
+index 49100e91..67cb664f 100644
+--- a/src/dfdata.pas
++++ b/src/dfdata.pas
+@@ -115,7 +115,12 @@ const
+ 
+ 
+ const
++   {$IFDEF VITA}
++   // D-pad Up/Left/Right/Down glyphs (VGLYPH_DUP etc. in vioevent).
++   PadQSlotChar : array[1..4] of Char = ( #229, #231, #232, #230 );
++   {$ELSE}
+    PadQSlotChar : array[1..4] of Char = ( '^','<','>','v' );
++   {$ENDIF}
+ 
+ const
+ {$include ../bin/data/core/constants.lua}
 diff --git a/src/dfhof.pas b/src/dfhof.pas
 index b52d2e93..4f597418 100644
 --- a/src/dfhof.pas
@@ -341,6 +358,60 @@ index 4267ddd1..4af03e25 100644
  
    FIO.FadeReset;
  
+diff --git a/src/drlconfiguration.pas b/src/drlconfiguration.pas
+index 2540be3f..b8930925 100644
+--- a/src/drlconfiguration.pas
++++ b/src/drlconfiguration.pas
+@@ -77,15 +77,21 @@ begin
+   iGroup.AddInteger( 'screen_width', 0 );
+   iGroup.AddInteger( 'screen_height', 0 );
+ 
++  // Entries without a name stay in settings.lua but TSettingsView skips them;
++  // the Vita leaves the name off desktop-only display and input options.
+   iGroup.AddToggle( 'fullscreen', True )
++    {$IFNDEF VITA}
+     .SetName('Fullscreen')
++    {$ENDIF}
+     .SetDescription('Set to {!Disabled} to make the game launch in windowed mode.')
+     ;
+ 
+   iGroup.AddInteger( 'font_multiplier', 0 )
+     .SetRange(0,4)
+     .SetNames(['Automatic','x1','x2','x3','x4'])
++    {$IFNDEF VITA}
+     .SetName('Font size multiplier')
++    {$ENDIF}
+     .SetDescription('Control font size multiplier. Set to {!Automatic} to pick one based on resolution.')
+     ;
+ 
+@@ -213,19 +219,27 @@ begin
+     .SetDescription('Setting to {!Enabled} drops an item taken off with a full inventory instead of asking.')
+     ;
+   iGroup.AddToggle( 'enable_mouse', True )
++    {$IFNDEF VITA}
+     .SetName('Mouse control')
++    {$ENDIF}
+     .SetDescription('Setting to {!Disabled} will turn off interaction and visuals of the mouse.')
+     ;
+   iGroup.AddToggle( 'mouse_edge_pan', False )
++    {$IFNDEF VITA}
+     .SetName('Screen edge mouse scroll')
++    {$ENDIF}
+     .SetDescription('Setting to {!Enabled} will make the screen scroll if the mouse is at the edge.')
+     ;
+   iGroup.AddToggle( 'enable_gamepad', True )
++    {$IFNDEF VITA}
+     .SetName('Gamepad control')
++    {$ENDIF}
+     .SetDescription('Setting to {!Disabled} will turn off interaction and visuals of the gamepad.')
+     ;
+   iGroup.AddToggle( 'enable_rumble', True )
++    {$IFNDEF VITA}
+     .SetName('Gamepad rumble')
++    {$ENDIF}
+     .SetDescription('Setting to {!Disabled} will turn off gamepad rumble effects.')
+     ;
+ 
 diff --git a/src/drlcontrollerbindings.pas b/src/drlcontrollerbindings.pas
 index 8e0c9b6f..b8024b2d 100644
 --- a/src/drlcontrollerbindings.pas
@@ -365,19 +436,69 @@ index 8e0c9b6f..b8024b2d 100644
  
  function IsControllerButton( aButton : TIOPadButton ) : Boolean;
 diff --git a/src/drlgfxio.pas b/src/drlgfxio.pas
-index 6b82f789..deee849c 100644
+index 6b82f789..7f9bba01 100644
 --- a/src/drlgfxio.pas
 +++ b/src/drlgfxio.pas
-@@ -158,7 +158,7 @@ uses {$IFDEF WINDOWS}windows,{$ENDIF}
+@@ -158,7 +158,57 @@ uses {$IFDEF WINDOWS}windows,{$ENDIF}
       vdebug, vlog, vmath, vgl3library, vuid, vvision, vrandom, vlualibrary, vluagamestack,
       vglimage, vsdlio, vcolor, vglconsole, vioconsole,
       vtig, vtigstyle, vtigio,
 -     dfitem, drlcontrollerbindings;
 +     dfitem, drlcontrollerbindings{$IFDEF VITA_PROFILE}, vitaprof{$ENDIF};
++
++{$IFDEF VITA}
++// PS Vita button icons, 8 columns x 7 rows (bit 7 = leftmost column), in the
++// order VGLYPH_FIRST..VGLYPH_LAST of vioevent: Cross, Circle, Square, Triangle,
++// D-pad, D-pad Up/Down/Left/Right, L, R.
++const VitaPadGlyphs : array[ Ord( VGLYPH_FIRST )..Ord( VGLYPH_LAST ), 0..6 ] of Byte = (
++  ( $82, $44, $28, $10, $28, $44, $82 ), // Cross
++  ( $38, $44, $82, $82, $82, $44, $38 ), // Circle
++  ( $FE, $82, $82, $82, $82, $82, $FE ), // Square
++  ( $10, $28, $28, $44, $44, $82, $FE ), // Triangle
++  ( $38, $28, $EE, $82, $EE, $28, $38 ), // D-pad
++  ( $38, $38, $FE, $92, $EE, $28, $38 ), // D-pad Up
++  ( $38, $28, $EE, $92, $FE, $38, $38 ), // D-pad Down
++  ( $38, $28, $F6, $E2, $F6, $28, $38 ), // D-pad Left
++  ( $38, $28, $DE, $8E, $DE, $28, $38 ), // D-pad Right
++  ( $7E, $DF, $DF, $DF, $DF, $C7, $7E ), // L
++  ( $7E, $C7, $DB, $C7, $D7, $DB, $7E )  // R
++);
++
++// Draws VitaPadGlyphs over their CP437 cells of a 32x7 console font image
++// (first glyph = space), centered in each cell. White on transparent, like the
++// font after SubstituteColor( ColorBlack, ColorZero ).
++procedure StampVitaPadGlyphs( aImage : TImage );
++var iCellX, iCellY : Integer;
++    iX0, iY0       : Integer;
++    iCode, iX, iY  : Integer;
++begin
++  iCellX := aImage.RawX;
++  iCellY := aImage.RawY;
++  if iCellX = 0 then iCellX := aImage.SizeX;
++  if iCellY = 0 then iCellY := aImage.SizeY;
++  iCellX := iCellX div 32;
++  iCellY := iCellY div 7;
++  if ( iCellX < 8 ) or ( iCellY < 7 ) then Exit;
++  for iCode := Ord( VGLYPH_FIRST ) to Ord( VGLYPH_LAST ) do
++  begin
++    iX0 := ( ( iCode - 32 ) mod 32 ) * iCellX;
++    iY0 := ( ( iCode - 32 ) div 32 ) * iCellY;
++    for iY := 0 to iCellY - 1 do
++      for iX := 0 to iCellX - 1 do
++        aImage.ColorXY[ iX0 + iX, iY0 + iY ] := ColorZero;
++    iX0 := iX0 + ( iCellX - 8 ) div 2;
++    iY0 := iY0 + ( iCellY - 7 ) div 2;
++    for iY := 0 to 6 do
++      for iX := 0 to 7 do
++        if ( VitaPadGlyphs[ iCode, iY ] and ( $80 shr iX ) ) <> 0 then
++          aImage.ColorXY[ iX0 + iX, iY0 + iY ] := ColorWhite;
++  end;
++end;
++{$ENDIF}
  
  
  procedure TDRLGFXIO.RecalculateScaling( aInitialize : Boolean );
-@@ -189,9 +189,13 @@ begin
+@@ -189,9 +239,13 @@ begin
          else FFontMult := 1;
    end;
    if FTileMult  = 0 then
@@ -391,7 +512,7 @@ index 6b82f789..deee849c 100644
    if FMiniScale = 0 then
    begin
      FMiniScale := iWidth div 220;
-@@ -242,6 +246,13 @@ begin
+@@ -242,6 +296,13 @@ begin
      Logger.AddSink( TConsoleLogSink.Create( LOGDEBUG, True ) );
    end;
    {$ENDIF}
@@ -405,7 +526,7 @@ index 6b82f789..deee849c 100644
    FFullscreen := aSettings.GetBoolean( 'fullscreen' );
    if ForceWindowed then FFullscreen := False;
    iWidth      := aSettings.GetInteger( 'screen_width' );
-@@ -249,6 +260,7 @@ begin
+@@ -249,6 +310,7 @@ begin
  
    iSDLFlags := [ SDLIO_OpenGL ];
    if FFullscreen then Include( iSDLFlags, SDLIO_Fullscreen );
@@ -413,7 +534,7 @@ index 6b82f789..deee849c 100644
    FIODriver := TSDLIODriver.Create( iWidth, iHeight, 32, iSDLFlags );
  
    begin
-@@ -274,7 +286,7 @@ begin
+@@ -274,7 +336,7 @@ begin
    inherited Create( aSettings, aConfig );
    FParticleEngine := TParticleEngine.Create( VisualRNG );
    FSpriteMap.Glow := FSettings.Glow;
@@ -422,16 +543,20 @@ index 6b82f789..deee849c 100644
  end;
  
  procedure TDRLGFXIO.PrepareGraphics;
-@@ -399,7 +411,7 @@ var iImage       : TImage;
+@@ -399,8 +461,11 @@ var iImage       : TImage;
  begin
    iImage := LoadImage( 'font.dat' );
    iImage.SubstituteColor( ColorBlack, ColorZero );
 -  iFontTexture := FTextures.AddImage( 'default_font', iImage, False );
 +  iFontTexture := FTextures.AddImage( 'default_font', iImage, {$IFDEF VITA}True{$ELSE}False{$ENDIF} );
    FTextures[ iFontTexture ].Image.SubstituteColor( ColorBlack, ColorZero );
++  {$IFDEF VITA}
++  StampVitaPadGlyphs( FTextures[ iFontTexture ].Image );
++  {$ENDIF}
    FTextures[ iFontTexture ].Upload;
    Exit( TBitmapFont.CreateFromGrid( iFontTexture, 32, 256-32, 32 ) );
-@@ -417,7 +429,7 @@ var iCoreData   : TVDataFile;
+ end;
+@@ -417,7 +482,7 @@ var iCoreData   : TVDataFile;
      iReadRaw    : Boolean;
      iModule     : TDRLModule;
  begin
@@ -440,16 +565,20 @@ index 6b82f789..deee849c 100644
    iModule     := aCoreModule;
    iReadRaw    := not iModule.Path.EndsWith('.wad');
    if iReadRaw then
-@@ -444,7 +456,7 @@ begin
+@@ -444,8 +509,11 @@ begin
      FreeAndNil( iStream );
      FreeAndNil( iCoreData );
    end;
 -  iFontTexture := FTextures.AddImage( iFontName, iImage, False );
 +  iFontTexture := FTextures.AddImage( iFontName, iImage, {$IFDEF VITA}True{$ELSE}False{$ENDIF} );
    FTextures[ iFontTexture ].Image.SubstituteColor( ColorBlack, ColorZero );
++  {$IFDEF VITA}
++  StampVitaPadGlyphs( FTextures[ iFontTexture ].Image );
++  {$ENDIF}
    FTextures[ iFontTexture ].Upload;
  
-@@ -469,18 +481,25 @@ begin
+   iFont := TBitmapFont.CreateFromGrid( iFontTexture, 32, 256-32, 32 );
+@@ -469,18 +537,25 @@ begin
  end;
  
  procedure TDRLGFXIO.DoReconfigure( aConfig : TLuaConfig );
@@ -476,7 +605,7 @@ index 6b82f789..deee849c 100644
    if ( ( iWidth > 0 ) and ( iWidth <> FIODriver.GetSizeX ) ) or
       ( ( iHeight > 0 ) and ( iHeight <> FIODriver.GetSizeY ) ) or
       ( ( not ForceWindowed) and  ( FUserConfig.GetBoolean('fullscreen') <> FFullscreen ) ) then
-@@ -490,11 +509,18 @@ begin
+@@ -490,11 +565,18 @@ begin
    end
    else
      RecalculateScaling( False );
@@ -495,7 +624,7 @@ index 6b82f789..deee849c 100644
  
    inherited DoReconfigure( aConfig );
  end;
-@@ -957,7 +983,9 @@ begin
+@@ -957,7 +1039,9 @@ begin
    else
      FSpriteMap.Marker := NewCoord2D(-1,-1);
  
@@ -505,7 +634,7 @@ index 6b82f789..deee849c 100644
  
    iSizeY    := FIODriver.GetSizeY-2*FVPadding;
    iSizeX    := FIODriver.GetSizeX;
-@@ -977,12 +1005,18 @@ begin
+@@ -977,12 +1061,18 @@ begin
         FConsole.HideCursor;
      //if not UI.AnimationsRunning then FSpriteMap.NewShift := FSpriteMap.ShiftValue( Player.Position );
  
@@ -524,7 +653,7 @@ index 6b82f789..deee849c 100644
      glDisable( GL_DEPTH_TEST );
    end;
  
-@@ -1003,8 +1037,10 @@ begin
+@@ -1003,8 +1093,10 @@ begin
      QuadSheet.PushColoredQuad( TGLVec2i.Create( iP1.x, iP1.y ), TGLVec2i.Create( iP2.x, iP2.y ), TGLVec4f.Create( 0,0,0,0.8 ) );
    end;
  
@@ -535,7 +664,7 @@ index 6b82f789..deee849c 100644
    inherited Update( aMSec );
  
    if FSettings.BloodPulse then
-@@ -1056,9 +1092,19 @@ begin
+@@ -1056,9 +1148,19 @@ begin
        GLVec4f(0,0,0,Clampf( 1.0-FFadeAlpha, 0.0, 1.0 )), 16001 );
    end;
  
@@ -557,7 +686,7 @@ index 6b82f789..deee849c 100644
  end;
  
  procedure TDRLGFXIO.ResetVideoMode;
-@@ -1066,10 +1112,16 @@ var iSDLFlags   : TSDLIOFlags;
+@@ -1066,10 +1168,16 @@ var iSDLFlags   : TSDLIOFlags;
      iWidth      : Integer;
      iHeight     : Integer;
  begin
@@ -574,7 +703,7 @@ index 6b82f789..deee849c 100644
    TSDLIODriver(FIODriver).ResetVideoMode( iWidth, iHeight, 32, iSDLFlags );
    RecalculateScaling( True );
    CalculateConsoleParams;
-@@ -1084,9 +1136,13 @@ end;
+@@ -1084,9 +1192,13 @@ end;
  
  function TDRLGFXIO.FullScreenCallback ( aEvent : TIOEvent ) : Boolean;
  begin
@@ -588,7 +717,7 @@ index 6b82f789..deee849c 100644
  end;
  
  procedure TDRLGFXIO.CalculateConsoleParams;
-@@ -1153,7 +1209,11 @@ begin
+@@ -1153,7 +1265,11 @@ begin
  
    if ( iEvent.EType = VEVENT_PADDOWN ) or ( iEvent.EType = VEVENT_PADUP ) then
    begin
@@ -600,7 +729,77 @@ index 6b82f789..deee849c 100644
      case iEvent.Pad.Button of
        VPAD_BUTTON_DPAD_UP     : begin VTIG_GetIOState.EventState.SetState( VTIG_IE_1, iPhysicalLeftTrigger and iEvent.Pad.Pressed ); if iPhysicalLeftTrigger and iEvent.Pad.Pressed then Exit( isModal ) end;
        VPAD_BUTTON_DPAD_DOWN   : begin VTIG_GetIOState.EventState.SetState( VTIG_IE_4, iPhysicalLeftTrigger and iEvent.Pad.Pressed ); if iPhysicalLeftTrigger and iEvent.Pad.Pressed then Exit( isModal ) end;
-@@ -1338,7 +1398,7 @@ begin
+@@ -1172,6 +1288,18 @@ var i       : Byte;
+     iPosY   : Integer;
+     iPoint  : vutil.TPoint;
+     iCoord  : TCoord2D;
++    {$IFDEF VITA}
++    iHeldL  : Boolean;
++    iHeldR  : Boolean;
++    iChord  : Ansistring;
++    iSep    : Ansistring;
++
++  // The glyph of the button bound to aAction, highlighted.
++  function Pad( aAction : TControllerAction ) : Ansistring;
++  begin
++    Exit( '{!' + FPadSubMap.Get( ControllerBindingInfo[ aAction ].ID, '' ) + '}' );
++  end;
++    {$ENDIF}
+ begin
+   if ( Player <> nil ) and ( Level <> nil ) and (not isModal)
+     and (FMCursor <> nil) and FMCursor.Active and FIODriver.GetMousePos( iPoint )
+@@ -1217,6 +1345,50 @@ begin
+       end;
+     end;
+   end;
++
++  {$IFDEF VITA}
++  // Chord bar: while L and/or R is held, one line above the bottom HUD lists
++  // what the face buttons and D-pad do; otherwise a quiet reminder sits in the
++  // empty hint slot. Both follow the Hide hints setting.
++  if FSettings.HideHints or isModal or ( FLevel = nil )
++    or ( FRunStatus = nil ) or ( FRunStatus.State <> DSPlaying ) then Exit;
++  iHeldL := ControllerActionHeld( CONTROLLER_MODIFIER_RUN );
++  iHeldR := ControllerActionHeld( CONTROLLER_MODIFIER_ALT );
++  iSep   := '  {d' + #250 + '}  ';
++  iChord := '';
++  if iHeldL and iHeldR then
++    iChord := Pad( CONTROLLER_MODIFIER_RUN ) + '+' + Pad( CONTROLLER_MODIFIER_ALT ) + '  '
++      + Pad( CONTROLLER_UP ) + '/' + Pad( CONTROLLER_DOWN ) + ' Zoom' + iSep
++      + Pad( CONTROLLER_MOVE ) + ' Center camera'
++  else if iHeldL then
++    iChord := Pad( CONTROLLER_MODIFIER_RUN ) + '  Stick Run' + iSep
++      + '{!' + VGLYPH_DPAD + '} Quickslots 1-4' + iSep
++      + Pad( CONTROLLER_RELOAD ) + ' Swap' + iSep
++      + Pad( CONTROLLER_ACTION ) + ' Skill' + iSep
++      + Pad( CONTROLLER_FIRE ) + ' Unload'
++  else if iHeldR then
++    iChord := Pad( CONTROLLER_MODIFIER_ALT ) + '  '
++      + Pad( CONTROLLER_FIRE ) + ' Alt-fire' + iSep
++      + Pad( CONTROLLER_RELOAD ) + ' Alt-reload' + iSep
++      + Pad( CONTROLLER_ACTION ) + ' Alt-pickup' + iSep
++      + Pad( CONTROLLER_LEFT ) + '/' + Pad( CONTROLLER_RIGHT ) + ' Target';
++
++  if iChord <> '' then
++  begin
++    // The bottom HUD fills the last three rows (four in narrow mode).
++    if FNarrowMode
++      then iPosY := FConsoleSizeY - 5
++      else iPosY := FConsoleSizeY - 4;
++    RenderUIBackgroundBlock( vutil.Point( 1, iPosY ),
++      vutil.Point( 3 + VTIG_Length( iChord ), iPosY + 1 ), 0.75 );
++    VTIG_FreeLabel( ' ' + iChord + ' ', vutil.Point( 1, iPosY ), LightGray );
++  end
++  else if ( FHintOverlay = '' ) and ( FHintTarget = '' ) then
++  begin
++    iChord := 'Hold ' + Pad( CONTROLLER_MODIFIER_RUN ) + '/' + Pad( CONTROLLER_MODIFIER_ALT ) + ' for chords';
++    VTIG_FreeLabel( ' ' + iChord + ' ', vutil.Point( -2 - VTIG_Length( iChord ), 2 ), DarkGray );
++  end;
++  {$ENDIF}
+ end;
+ 
+ function TDRLGFXIO.PushLayer(  aLayer : TIOLayer ) : TIOLayer;
+@@ -1338,7 +1510,7 @@ begin
    iRenderer := TGLConsoleRenderer.Create( FIODriver, ReadDefaultFont, 80, 25, 0, [VIO_CON_CURSOR, VIO_CON_BGCOLOR, VIO_CON_EXTCOLOR ] );
    iRenderer.SetPositionScale( (FIODriver.GetSizeX - 80*10*FFontMult) div 2, 0, FLineSpace, FFontMult );
    iRenderer.GlyphStretch := True;
@@ -609,6 +808,75 @@ index 6b82f789..deee849c 100644
    inherited Initialize( iRenderer );
    DeviceChanged;
    iTIGStyle.Color[ VTIG_SELECTED_BACKGROUND_COLOR ] := DarkGray;
+diff --git a/src/drlhelpview.pas b/src/drlhelpview.pas
+index edd3855a..b0c7d080 100644
+--- a/src/drlhelpview.pas
++++ b/src/drlhelpview.pas
+@@ -30,6 +30,51 @@ implementation
+ 
+ uses sysutils, vtig;
+ 
++{$IFDEF VITA}
++// Replaces the desktop "Gamepad controls" help entry (gamepad.hlp) on the Vita.
++// Button names come from the current bindings, so rebinding keeps it correct.
++const VitaGamepadHelp : array[0..37] of Ansistring = (
++  '{rPS Vita controls}',
++  '',
++  'Tilt the {!Left Stick} and press {!{$controller_gameplay_move}} to move; {!{$controller_gameplay_move}} alone waits a turn.',
++  '',
++  '{rButtons}',
++  '',
++  '{!{$controller_gameplay_move|7}} move / wait',
++  '{!{$controller_gameplay_action|7}} use, pick up, take stairs (with {!Left Stick}: open/close door)',
++  '{!{$controller_gameplay_fire|7}} fire',
++  '{!{$controller_gameplay_reload|7}} reload',
++  '{!{$controller_gameplay_player|7}} inventory (hold {!{$controller_gameplay_modifier_alt}}: equipment)',
++  '{!{$controller_gameplay_menu|7}} game menu',
++  '{!Right Stick} pan the camera',
++  '',
++  '{rHold {!{$controller_gameplay_modifier_run}}}',
++  '',
++  '{!Left Stick} run',
++  '{!{$controller_gameplay_up},{$controller_gameplay_left},{$controller_gameplay_right},{$controller_gameplay_down}} quickslots 1-4 (in the inventory: assign)',
++  '{!{$controller_gameplay_reload|7}} swap weapons',
++  '{!{$controller_gameplay_action|7}} use the active skill',
++  '{!{$controller_gameplay_fire|7}} unload',
++  '',
++  '{rHold {!{$controller_gameplay_modifier_alt}}}',
++  '',
++  '{!{$controller_gameplay_fire|7}} alternate fire',
++  '{!{$controller_gameplay_reload|7}} alternate reload',
++  '{!{$controller_gameplay_action|7}} use an item from the ground',
++  '{!{$controller_gameplay_left},{$controller_gameplay_right}} previous / next target',
++  '{!Left Stick} move the targeting reticule; {!{$controller_gameplay_move}} shows target info',
++  '',
++  '{rHold {!{$controller_gameplay_modifier_run}+{$controller_gameplay_modifier_alt}}}',
++  '',
++  '{!{$controller_gameplay_up},{$controller_gameplay_down}} zoom in / out',
++  '{!{$controller_gameplay_move|7}} center the camera on the player',
++  '',
++  '{rTouch screen}',
++  '',
++  'Pinch with two fingers to zoom. Holding {!{$controller_gameplay_modifier_run}} or {!{$controller_gameplay_modifier_alt}} shows the chord bar above the HUD.'
++);
++{$ENDIF}
++
+ constructor THelpView.Create( aLua : TLua; aHelp : THelp; const aModuleID : AnsiString );
+ var iTable : TLuaTable;
+ begin
+@@ -82,6 +127,12 @@ procedure THelpView.UpdateRead;
+ var iText : Ansistring;
+ begin
+   VTIG_BeginWindow( FEntries[FCurrent], 'help_view_read', FSize );
++  {$IFDEF VITA}
++  if ( FList[FCurrent] <> nil ) and ( FList[FCurrent].ID = 'gamepad' ) then
++    for iText in VitaGamepadHelp do
++      VTIG_Text( iText )
++  else
++  {$ENDIF}
+   for iText in FList[FCurrent].Text do
+     VTIG_Text( iText );
+   VTIG_Scrollbar;
 diff --git a/src/drlhudviews.pas b/src/drlhudviews.pas
 index d3977ee6..57c1d7dc 100644
 --- a/src/drlhudviews.pas
@@ -850,6 +1118,271 @@ index 93f062aa..7a542e49 100644
          ) );
          FState := PLAYERVIEW_DONE;
          Exit;
+diff --git a/src/drlsettingsview.pas b/src/drlsettingsview.pas
+index f3064de0..de067460 100644
+--- a/src/drlsettingsview.pas
++++ b/src/drlsettingsview.pas
+@@ -50,6 +50,8 @@ type TSettingsView = class( TDRLLayer )
+ protected
+   procedure Setup; override;
+   procedure Reconfigure;
++  // Records a changed value: Apply then reconfigures, and closing the view writes settings.lua.
++  procedure MarkChanged;
+   procedure Reset( aGroup : TConfigurationGroup );
+   procedure KeyCapture( aBindings : TBindingCatalog;
+     aAction : TBindingAction; aSelected : Boolean );
+@@ -85,6 +87,8 @@ protected
+   FRestart             : Ansistring;
+   FTextEntry           : TStringConfigurationEntry; // Being edited; nil when no entry window is open.
+   FTextBuffer          : array[0..MaxTextEntry] of Char;
++  FDirty               : Boolean; // A value changed since the last Reconfigure.
++  FNeedsSave           : Boolean; // A value changed since the view opened.
+ end;
+ 
+ implementation
+@@ -110,6 +114,17 @@ const CStates : array[ TSettingsViewState ] of record Title, ID : Ansistring; en
+    ( Title : ''; ID : '' )
+ );
+ 
++{$IFDEF VITA}
++// The keyboard binding screens have no use on the Vita; their values stay in settings.lua.
++const CSub : array[ 1..6 ] of record State : TSettingsViewState; Select, Desc : Ansistring; end = (
++  ( State : SETTINGSVIEW_DISPLAY;     Select : 'Display';                  Desc : 'Configure video and display options.' ),
++  ( State : SETTINGSVIEW_AUDIO;       Select : 'Audio';                    Desc : 'Configure audio, music and sound options.' ),
++  ( State : SETTINGSVIEW_GAMEPLAY;    Select : 'Gameplay';                 Desc : 'Configure gameplay options.' ),
++  ( State : SETTINGSVIEW_INPUT;       Select : 'Input';                    Desc : 'Configure input options (apart from button bindings).' ),
++  ( State : SETTINGSVIEW_CONTROLLER;  Select : 'Controller';               Desc : 'Configure controller bindings for gameplay actions.' ),
++  ( State : SETTINGSVIEW_UICONTROLLER;Select : 'UI bindings - Controller'; Desc : 'Configure controller navigation shared by menus and dialogs.' )
++);
++{$ELSE}
+ const CSub : array[ 1..13 ] of record State : TSettingsViewState; Select, Desc : Ansistring; end = (
+   ( State : SETTINGSVIEW_DISPLAY;     Select : 'Display';                  Desc : 'Configure video and display options.' ),
+   ( State : SETTINGSVIEW_AUDIO;       Select : 'Audio';                    Desc : 'Configure audio, music and sound options.' ),
+@@ -125,6 +140,7 @@ const CSub : array[ 1..13 ] of record State : TSettingsViewState; Select, Desc :
+   ( State : SETTINGSVIEW_UIKEYBOARD;  Select : 'UI bindings - Keyboard';   Desc : 'Configure keyboard navigation shared by menus and dialogs.' ),
+   ( State : SETTINGSVIEW_UICONTROLLER;Select : 'UI bindings - Controller'; Desc : 'Configure controller navigation shared by menus and dialogs.' )
+ );
++{$ENDIF}
+ 
+ constructor TSettingsView.Create( aSession : TDRLSession );
+ var i : Integer;
+@@ -150,6 +166,8 @@ begin
+   FModInput            := False;
+   FWarning             := '';
+   FRestart             := '';
++  FDirty               := False;
++  FNeedsSave           := False;
+ 
+ 
+   SetLength( FModules, FSession.Modules.CoreModules.Size + 1 );
+@@ -261,8 +279,11 @@ begin
+     VTIG_BeginGroup( 18, True );
+ 
+     VTIG_BeginGroup( 50 );
++      {$IFNDEF VITA}
++      // The Vita screen size is fixed, so it has no Resolution row.
+       if FState = SETTINGSVIEW_DISPLAY then
+         VTIG_Selectable( 'Resolution' );
++      {$ENDIF}
+ 
+       if FState = SETTINGSVIEW_GENERAL then
+         for i := 1 to High( CSub ) do
+@@ -353,6 +374,7 @@ begin
+         end
+         else
+         begin
++          {$IFNDEF VITA}
+           if FState = SETTINGSVIEW_DISPLAY then
+           begin
+             if GraphicsVersion then
+@@ -370,7 +392,8 @@ begin
+                   FUserConfig.AccessInteger( 'screen_width' )^  := Width;
+                   FUserConfig.AccessInteger( 'screen_height' )^ := Height;
+                 end;
+-                FSession.Reconfigure;
++                MarkChanged;
++                Reconfigure;
+               end;
+             end
+             else
+@@ -378,6 +401,7 @@ begin
+ 
+             Inc( i );
+           end;
++          {$ENDIF}
+ 
+           for iEntry in iGroup.Entries do
+             if iEntry.Name <> '' then
+@@ -387,6 +411,7 @@ begin
+                 if VTIG_EnumInput( @FModValue, iSelected = i, @FModInput, FModules ) then
+                   with iEntry as TStringConfigurationEntry do
+                   begin
++                    MarkChanged;
+                     if FModValue = 0 then Value := ''
+                     else if FModValue >= (FSession.Modules.CoreModules.Size+1)
+                       then Value := FModCurrent
+@@ -417,6 +442,7 @@ begin
+                     else iResult := VTIG_EnumInput( Access, iSelected = i, @FResInput, Names );
+                   if iResult then
+                   begin
++                    MarkChanged;
+                     if FState = SETTINGSVIEW_AUDIO then
+                     begin
+                       IO.Audio.Reconfigure;
+@@ -425,7 +451,7 @@ begin
+                     end;
+                     if FState = SETTINGSVIEW_DISPLAY then
+                     begin
+-                      FSession.Reconfigure;
++                      Reconfigure;
+                       if (ID = 'tile_multi') and ( Access^ = 2 ) then
+                          FWarning := 'Do note that the x1.5 multiplier is an accessability option, created mostly for SteamDeck readability - the pixel art will be distorted in this setting, and small artifacts may appear!';
+                     end;
+@@ -434,7 +460,8 @@ begin
+               end
+               else if iEntry is TToggleConfigurationEntry then
+                  with iEntry as TToggleConfigurationEntry do
+-                   VTIG_EnabledInput( Access, iSelected = i );
++                   if VTIG_EnabledInput( Access, iSelected = i ) then
++                     MarkChanged;
+               if iSelected = i then iHover := iEntry;
+               Inc( i );
+             end;
+@@ -456,12 +483,14 @@ begin
+     if iSelected = i   then VTIG_Text( 'Resets values from this screen to default values.' );
+     if iSelected = i+1 then VTIG_Text( 'Apply changes and return to previous menu.' );
+   end;
++  {$IFNDEF VITA}
+   if ( FState = SETTINGSVIEW_DISPLAY ) and ( iSelected = 0 )then
+   begin
+     if GraphicsVersion
+       then VTIG_Text( 'Choose screen resolution. Pick {!Automatic} to use native in fullscreen.' )
+       else VTIG_Text( 'Resolution choice unavailable in ASCII mode. You can still reset it to default if needed.' );
+   end;
++  {$ENDIF}
+ 
+ 
+   if iHover <> nil
+@@ -490,9 +519,12 @@ begin
+         FState := SETTINGSVIEW_GENERAL;
+       end;
+ 
+-  if iApply then Reconfigure;
++  // Apply only reconfigures when something changed since the last Reconfigure,
++  // so leaving an untouched screen is instant.
++  if iApply {$IFDEF VITA}and FDirty{$ENDIF} then Reconfigure;
+   if iReset then
+   begin
++    MarkChanged;
+     if FState = SETTINGSVIEW_GENERAL
+       then Reset( nil )
+       else if FState in [ SETTINGSVIEW_CONTROLLER, SETTINGSVIEW_UICONTROLLER ]
+@@ -580,7 +612,11 @@ end;
+ 
+ destructor TSettingsView.Destroy;
+ begin
+-  FUserConfig.Write( FSession.Paths.SettingsPath );
++  // Browsing without changes leaves settings.lua alone.
++  {$IFDEF VITA}
++  if FNeedsSave then
++  {$ENDIF}
++    FUserConfig.Write( FSession.Paths.SettingsPath );
+   inherited Destroy;
+ end;
+ 
+@@ -609,7 +645,11 @@ begin
+   begin
+     VTIG_Begin( 'controller_capture', Point( 56, 8 ) );
+     VTIG_Text( 'Release one controller button to bind.' );
++    {$IFDEF VITA}
++    VTIG_Text( 'Hold {!' + VPadButtonToStringShort( CONTROLLER_CAPTURE_CANCEL_BUTTON ) + '} for one second to cancel.' );
++    {$ELSE}
+     VTIG_Text( 'Hold {!B} for one second or press {!Escape} to cancel.' );
++    {$ENDIF}
+     if FControllerMessage <> '' then VTIG_Text( FControllerMessage );
+     VTIG_End;
+ 
+@@ -619,7 +659,11 @@ begin
+     begin
+       FControllerCapture := False;
+       if ( FControllerButton <> iCurrent ) and
+-         aBindings.Swap( aAction, FControllerButton ) then Reconfigure;
++         aBindings.Swap( aAction, FControllerButton ) then
++      begin
++        MarkChanged;
++        Reconfigure;
++      end;
+     end;
+ 
+     if not FControllerCapture then
+@@ -638,7 +682,11 @@ begin
+   if not aSelected then Exit;
+   if aBindings.AllowsUnbound and VTIG_Event( UI_BINDING_DROP ) then
+   begin
+-    if aBindings.Swap( aAction, VPAD_BUTTON_INVALID ) then Reconfigure;
++    if aBindings.Swap( aAction, VPAD_BUTTON_INVALID ) then
++    begin
++      MarkChanged;
++      Reconfigure;
++    end;
+     Exit;
+   end;
+   if VTIG_EventConfirm then
+@@ -671,7 +719,10 @@ begin
+       begin
+         FCapture := False;
+         if FKey <> VKEY_ESCAPE then
++        begin
+           aBindings.SetKey( aAction, FKey );
++          MarkChanged;
++        end;
+         FKey := 0;
+       end;
+       VTIG_EventClear;
+@@ -684,7 +735,10 @@ begin
+         Exit;
+       end;
+     if VTIG_Event( UI_BINDING_DROP ) then
++    begin
+       aBindings.SetKey( aAction, 0 );
++      MarkChanged;
++    end;
+   end;
+ end;
+ 
+@@ -739,13 +793,17 @@ begin
+     VTIG_Text( '' );
+     if VTIG_Input( @FTextBuffer[0], High( FTextBuffer ) + 1 ) then
+     begin
++      if FTextEntry.Value <> AnsiString( FTextBuffer ) then MarkChanged;
+       FTextEntry.Value := AnsiString( FTextBuffer );
+       iDone := True;
+     end;
+     if FSession.Store.GetText( iStoreText, @iStoreCancel ) then
+     begin
+-      if not iStoreCancel then
++      if ( not iStoreCancel ) and ( FTextEntry.Value <> iStoreText ) then
++      begin
+         FTextEntry.Value := iStoreText;
++        MarkChanged;
++      end;
+       iDone := True;
+     end;
+   VTIG_End('{l<{!{$input_ok}}> accept, <{!{$input_escape}}> cancel}');
+@@ -761,6 +819,13 @@ end;
+ procedure TSettingsView.Reconfigure;
+ begin
+   FSession.Reconfigure;
++  FDirty := False;
++end;
++
++procedure TSettingsView.MarkChanged;
++begin
++  FDirty     := True;
++  FNeedsSave := True;
+ end;
+ 
+ end.
 diff --git a/src/drlspritemap.pas b/src/drlspritemap.pas
 index 86f2383e..f33364a1 100644
 --- a/src/drlspritemap.pas
