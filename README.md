@@ -3,9 +3,9 @@
 A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [DRL](https://github.com/chaosforgeorg/drl) engine and [fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie). It is cross-compiled with Free Pascal 3.2.4 (`arm-embedded`) and runs on vitaGL, SDL3, SDL3_mixer and Lua 5.1.5.
 
 > [!IMPORTANT]
-> `main` targets the **full Steam release** of Jupiter Hell Classic (`EA version 0.14c`, DRL engine `0.10.12c`). For the Steam Demo (`EA DEMO 0.14D`, DRL `0.10.12`), use the [`beta`](../../tree/beta) branch or the [`v0.1.0`](../../releases/tag/v0.1.0) release.
+> `main` targets the **full Steam release** of Jupiter Hell Classic (`EA version 0.14c`, DRL engine `0.10.12c`). The same VPK currently also works with the **Steam Demo** (`EA DEMO 0.14D`); the earlier Demo-only baseline is preserved on the [`beta`](../../tree/beta) branch and [`v0.1.0`](../../releases/tag/v0.1.0) release.
 >
-> **No game assets are included.** You need four files from your own Steam install of Jupiter Hell Classic: `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
+> **No game assets are included.** You need four files from your own Steam install (full release or Demo): `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
 
 ## Status
 
