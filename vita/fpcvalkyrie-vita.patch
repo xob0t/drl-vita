@@ -1,5 +1,5 @@
 diff --git a/libs/vfmodlibrary.pas b/libs/vfmodlibrary.pas
-index e4fc0dd..301d093 100755
+index e4fc0dde..301d0938 100755
 --- a/libs/vfmodlibrary.pas
 +++ b/libs/vfmodlibrary.pas
 @@ -23,7 +23,7 @@ const FMOD_VERSION = $00020223;
@@ -12,7 +12,7 @@ index e4fc0dd..301d093 100755
  {$ELSE}
    {$DEFINE calldecl := stdcall}
 diff --git a/libs/vgl3library.pas b/libs/vgl3library.pas
-index 8697bce..b3f4b76 100644
+index 8697bce8..b3f4b767 100644
 --- a/libs/vgl3library.pas
 +++ b/libs/vgl3library.pas
 @@ -15,7 +15,7 @@ const
@@ -41,7 +41,7 @@ index 8697bce..b3f4b76 100644
  {$include vgl15calls.inc}
  {$include vgl21calls.inc}
 diff --git a/libs/vluatypes.inc b/libs/vluatypes.inc
-index 790dc1d..727f2a3 100644
+index 790dc1d0..727f2a3e 100644
 --- a/libs/vluatypes.inc
 +++ b/libs/vluatypes.inc
 @@ -10,7 +10,7 @@ type
@@ -54,7 +54,7 @@ index 790dc1d..727f2a3 100644
  type
    lua_Chuckreader = type lua_Reader;
 diff --git a/libs/vsdl3library.pas b/libs/vsdl3library.pas
-index 53ec3af..3caa508 100644
+index 53ec3afb..3caa5087 100644
 --- a/libs/vsdl3library.pas
 +++ b/libs/vsdl3library.pas
 @@ -4,18 +4,22 @@ unit vsdl3library;
@@ -118,7 +118,7 @@ index 53ec3af..3caa508 100644
    Iface.size    := @IO_Stream_Size;
    Iface.seek    := @IO_Stream_Seek;
 diff --git a/libs/vsdl3mixerlibrary.pas b/libs/vsdl3mixerlibrary.pas
-index bc6b706..2fa3280 100644
+index bc6b706c..2fa32800 100644
 --- a/libs/vsdl3mixerlibrary.pas
 +++ b/libs/vsdl3mixerlibrary.pas
 @@ -4,19 +4,19 @@ unit vsdl3mixerlibrary;
@@ -148,7 +148,7 @@ index bc6b706..2fa3280 100644
  const
  {$IFDEF WINDOWS}
 diff --git a/libs/vsteamlibrary.pas b/libs/vsteamlibrary.pas
-index ad87e1b..c93696b 100644
+index ad87e1be..c93696ba 100644
 --- a/libs/vsteamlibrary.pas
 +++ b/libs/vsteamlibrary.pas
 @@ -18,7 +18,7 @@ const
@@ -161,7 +161,7 @@ index ad87e1b..c93696b 100644
  {$ELSE}
    {$DEFINE extdecl := stdcall}
 diff --git a/libs/vstormlibrary.pas b/libs/vstormlibrary.pas
-index 8158c31..ca0c2ab 100644
+index 8158c313..ca0c2abe 100644
 --- a/libs/vstormlibrary.pas
 +++ b/libs/vstormlibrary.pas
 @@ -16,7 +16,7 @@ const
@@ -174,7 +174,7 @@ index 8158c31..ca0c2ab 100644
  {$ELSE}
    {$DEFINE extdecl := stdcall}
 diff --git a/src/vapp.pas b/src/vapp.pas
-index 49505fe..4bae547 100644
+index 49505fe0..4bae547c 100644
 --- a/src/vapp.pas
 +++ b/src/vapp.pas
 @@ -350,8 +350,13 @@ begin
@@ -192,7 +192,7 @@ index 49505fe..4bae547 100644
  end;
  
 diff --git a/src/vaudio.pas b/src/vaudio.pas
-index 09560aa..bdb3a4c 100644
+index 09560aa4..bdb3a4c3 100644
 --- a/src/vaudio.pas
 +++ b/src/vaudio.pas
 @@ -67,6 +67,8 @@ type
@@ -244,7 +244,7 @@ index 09560aa..bdb3a4c 100644
  var iIndex, i : Integer;
  begin
 diff --git a/src/vdf.pas b/src/vdf.pas
-index a4f991e..779e0be 100644
+index a4f991e1..779e0be2 100644
 --- a/src/vdf.pas
 +++ b/src/vdf.pas
 @@ -71,6 +71,7 @@ TVDataFile = class(TVObject)
@@ -484,7 +484,7 @@ index a4f991e..779e0be 100644
  var Count : DWord;
  begin
 diff --git a/src/vglconsole.pas b/src/vglconsole.pas
-index 1be0984..8b87bfd 100644
+index 1be0984d..8b87bfd2 100644
 --- a/src/vglconsole.pas
 +++ b/src/vglconsole.pas
 @@ -10,6 +10,16 @@ type TGLCell = packed record
@@ -1074,7 +1074,7 @@ index 1be0984..8b87bfd 100644
  end;
  
 diff --git a/src/vgldrawarrays.pas b/src/vgldrawarrays.pas
-index dc6493b..ec858b4 100644
+index dc6493b8..ec858b4e 100644
 --- a/src/vgldrawarrays.pas
 +++ b/src/vgldrawarrays.pas
 @@ -20,6 +20,12 @@ type TGLDrawArrays = class
@@ -1224,7 +1224,7 @@ index dc6493b..ec858b4 100644
  var iData : TGLArrayData;
      iVBO  : Integer;
 diff --git a/src/vglframebuffer.pas b/src/vglframebuffer.pas
-index 2809cd6..b242cc2 100644
+index 2809cd6d..b242cc20 100644
 --- a/src/vglframebuffer.pas
 +++ b/src/vglframebuffer.pas
 @@ -3,6 +3,8 @@ unit vglframebuffer;
@@ -1316,7 +1316,7 @@ index 2809cd6..b242cc2 100644
  
  function TGLFramebuffer.GetTextureID( aIndex : Integer = 0 ): Cardinal;
 diff --git a/src/vglimage.pas b/src/vglimage.pas
-index 38697e0..a072ee9 100644
+index 38697e0f..a072ee9a 100644
 --- a/src/vglimage.pas
 +++ b/src/vglimage.pas
 @@ -27,6 +27,10 @@ begin
@@ -1363,7 +1363,7 @@ index 38697e0..a072ee9 100644
  
  function UploadImage( Image: TImage; aBlend : Boolean ): DWord;
 diff --git a/src/vglprogram.pas b/src/vglprogram.pas
-index 5c203c1..9de3e62 100644
+index 5c203c10..9de3e62e 100644
 --- a/src/vglprogram.pas
 +++ b/src/vglprogram.pas
 @@ -4,12 +4,25 @@ interface
@@ -1521,7 +1521,7 @@ index 5c203c1..9de3e62 100644
    end;
    Exit( iShaderID );
 diff --git a/src/vglquadrenderer.pas b/src/vglquadrenderer.pas
-index ff0cfb3..5f3e352 100644
+index ff0cfb38..5f3e3529 100644
 --- a/src/vglquadrenderer.pas
 +++ b/src/vglquadrenderer.pas
 @@ -40,6 +40,47 @@ implementation
@@ -1600,7 +1600,7 @@ index ff0cfb3..5f3e352 100644
  
  procedure TGLQuadRenderer.Update ( aProjection : TMatrix44 );
 diff --git a/src/vimage.pas b/src/vimage.pas
-index 471a8ad..734a386 100644
+index 471a8ad6..734a3868 100644
 --- a/src/vimage.pas
 +++ b/src/vimage.pas
 @@ -32,6 +32,9 @@ TImage = class
@@ -1632,7 +1632,7 @@ index 471a8ad..734a386 100644
  begin
    FreeMem( FData );
 diff --git a/src/vio.pas b/src/vio.pas
-index 1671094..8a9c350 100644
+index 1671094a..8a9c3507 100644
 --- a/src/vio.pas
 +++ b/src/vio.pas
 @@ -79,7 +79,7 @@ end;
@@ -1733,7 +1733,7 @@ index 1671094..8a9c350 100644
      HandleEvents;
    end;
 diff --git a/src/vioevent.pas b/src/vioevent.pas
-index 2de6300..6ed841a 100644
+index 2de63008..6ed841aa 100644
 --- a/src/vioevent.pas
 +++ b/src/vioevent.pas
 @@ -57,11 +57,38 @@ const IOPadAxisNames : array[TIOPadAxis] of AnsiString =
@@ -1776,7 +1776,7 @@ index 2de6300..6ed841a 100644
  const IOPadDeviceNames : array[TIOPadDevice] of AnsiString =
    ( 'ADDED', 'REMOVED', 'REMAPPED' );
 diff --git a/src/viorl.pas b/src/viorl.pas
-index 4212200..4a1a359 100644
+index 42122004..4a1a3590 100644
 --- a/src/viorl.pas
 +++ b/src/viorl.pas
 @@ -237,7 +237,11 @@ begin
@@ -1792,7 +1792,7 @@ index 4212200..4a1a359 100644
      if OnEvent( aEvent ) then aEvent.EType := VEVENT_KEYUP;
      if (aEvent.EType = VEVENT_SYSTEM) and (aEvent.System.Code = VIO_SYSEVENT_QUIT) then Exit( True );
 diff --git a/src/vlibrary.pas b/src/vlibrary.pas
-index c96ccd0..8f8eef4 100644
+index c96ccd04..8f8eef4e 100644
 --- a/src/vlibrary.pas
 +++ b/src/vlibrary.pas
 @@ -4,8 +4,14 @@ interface
@@ -1864,7 +1864,7 @@ index c96ccd0..8f8eef4 100644
  end.
 -
 diff --git a/src/vlog.pas b/src/vlog.pas
-index 6a8503f..f46eacc 100644
+index 6a8503f9..f46eacc8 100644
 --- a/src/vlog.pas
 +++ b/src/vlog.pas
 @@ -13,7 +13,7 @@
@@ -1894,9 +1894,461 @@ index 6a8503f..f46eacc 100644
      {$ENDIF}
    except
    end;
+diff --git a/src/vluagamestack.pas b/src/vluagamestack.pas
+index 800c2c45..1c4a797a 100644
+--- a/src/vluagamestack.pas
++++ b/src/vluagamestack.pas
+@@ -19,7 +19,7 @@ end;
+ 
+ implementation
+ 
+-uses vlualibrary, vvector;
++uses vlualibrary, vvector, vluatools;
+ 
+ { TLuaGameStack }
+ 
+@@ -33,8 +33,16 @@ begin
+ end;
+ 
+ function TLuaGameStack.ToPosition( aIndex : Integer; aDefault : TCoord2D ) : TCoord2D;
++{$IFDEF VITA}
++var iCoord : PCoord2D;
++{$ENDIF}
+ begin
++  {$IFDEF VITA}
++  iCoord := vlua_testcoord( FState, aIndex );
++  if iCoord <> nil then Exit( iCoord^ );
++  {$ELSE}
+   if IsCoord( aIndex ) then Exit( ToCoord( aIndex ) );
++  {$ENDIF}
+   if IsObject( aIndex ) then Exit( ToNode( aIndex ).Position );
+   Exit( aDefault );
+ end;
+diff --git a/src/vluatools.pas b/src/vluatools.pas
+index 6193b1b1..cf5d372d 100644
+--- a/src/vluatools.pas
++++ b/src/vluatools.pas
+@@ -33,6 +33,21 @@ function vlua_isarea( L: Plua_State; Index : Integer ) : Boolean;
+ function vlua_toarea( L: Plua_State; Index : Integer ) : TArea;
+ function vlua_toparea( L: Plua_State; Index : Integer ) : PArea;
+ procedure vlua_pusharea( L: Plua_State; const Area : TArea );
++{$IFDEF VITA}
++var GCoordState     : Plua_State = nil;
++    GCoordMetaRef   : Integer    = 0;
++    GCoordMetaPtr   : Pointer    = nil;
++    GCoordGlobalRef : Integer    = 0;
++    GAreaState      : Plua_State = nil;
++    GAreaMetaRef    : Integer    = 0;
++    GAreaMetaPtr    : Pointer    = nil;
++    GAreaGlobalRef  : Integer    = 0;
++{$ENDIF}
++
++{$IFDEF VITA}
++function vlua_testcoord( L: Plua_State; Index : Integer ) : PCoord2D; inline;
++function vlua_testarea( L: Plua_State; Index : Integer ) : PArea; inline;
++{$ENDIF}
+ function vlua_ispoint( L: Plua_State; Index : Integer ) : Boolean;
+ function vlua_topoint( L: Plua_State; Index : Integer ) : TPoint;
+ function vlua_toppoint( L: Plua_State; Index : Integer ) : PPoint;
+@@ -266,22 +281,76 @@ begin
+     else Exit( DValue );
+ end;
+ 
++{$IFDEF VITA}
++function vlua_testcoord( L: Plua_State; Index : Integer ) : PCoord2D; inline;
++var p  : Pointer;
++    ok : Boolean;
++begin
++  p := lua_touserdata( L, Index );
++  if p = nil then Exit( nil );
++  if ( L = GCoordState ) and ( GCoordMetaPtr <> nil ) then
++  begin
++    if lua_getmetatable( L, Index ) then
++    begin
++      ok := ( lua_topointer( L, -1 ) = GCoordMetaPtr );
++      lua_pop( L, 1 );
++      if ok then Exit( PCoord2D( p ) );
++    end;
++    Exit( nil );
++  end;
++  Exit( PCoord2D( luaL_testudata( L, Index, VALKYRIE_COORD ) ) );
++end;
++
++function vlua_testarea( L: Plua_State; Index : Integer ) : PArea; inline;
++var p  : Pointer;
++    ok : Boolean;
++begin
++  p := lua_touserdata( L, Index );
++  if p = nil then Exit( nil );
++  if ( L = GAreaState ) and ( GAreaMetaPtr <> nil ) then
++  begin
++    if lua_getmetatable( L, Index ) then
++    begin
++      ok := ( lua_topointer( L, -1 ) = GAreaMetaPtr );
++      lua_pop( L, 1 );
++      if ok then Exit( PArea( p ) );
++    end;
++    Exit( nil );
++  end;
++  Exit( PArea( luaL_testudata( L, Index, VALKYRIE_AREA ) ) );
++end;
++{$ENDIF}
++
+ function vlua_iscoord( L: Plua_State; Index : Integer ) : Boolean;
+ begin
++  {$IFDEF VITA}
++  Exit( vlua_testcoord( L, Index ) <> nil );
++  {$ELSE}
+   Exit( luaL_testudata( L, Index, VALKYRIE_COORD ) <> nil );
++  {$ENDIF}
+ end;
+ 
+ function vlua_tocoord( L: Plua_State; Index : Integer ) : TCoord2D;
+ var CoordPtr : PCoord2D;
+ begin
++  {$IFDEF VITA}
++  CoordPtr := vlua_testcoord( L, Index );
++  if CoordPtr = nil then CoordPtr := luaL_checkudata( L, Index, VALKYRIE_COORD );
++  {$ELSE}
+   CoordPtr := luaL_checkudata( L, Index, VALKYRIE_COORD );
++  {$ENDIF}
+   Exit( CoordPtr^ );
+ end;
+ 
+ function vlua_topcoord( L: Plua_State; Index : Integer ) : PCoord2D;
+ var CoordPtr : PCoord2D;
+ begin
++  {$IFDEF VITA}
++  CoordPtr := vlua_testcoord( L, Index );
++  if CoordPtr = nil then CoordPtr := luaL_checkudata( L, Index, VALKYRIE_COORD );
++  {$ELSE}
+   CoordPtr := luaL_checkudata( L, Index, VALKYRIE_COORD );
++  {$ENDIF}
+   Exit( CoordPtr );
+ end;
+ 
+@@ -291,26 +360,46 @@ begin
+   CoordPtr  := PCoord2D(lua_newuserdata(L, SizeOf(TCoord2D)));
+   CoordPtr^ := Coord;
+ 
++  {$IFDEF VITA}
++  if ( L = GCoordState ) and ( GCoordMetaRef <> 0 )
++    then lua_rawgeti( L, LUA_REGISTRYINDEX, GCoordMetaRef )
++    else luaL_getmetatable( L, VALKYRIE_COORD );
++  {$ELSE}
+   luaL_getmetatable( L, VALKYRIE_COORD );
++  {$ENDIF}
+   lua_setmetatable( L, -2 );
+ end;
+ 
+ function vlua_isarea( L: Plua_State; Index : Integer ) : Boolean;
+ begin
++  {$IFDEF VITA}
++  Exit( vlua_testarea( L, Index ) <> nil );
++  {$ELSE}
+   Exit( luaL_testudata( L, Index, VALKYRIE_AREA ) <> nil );
++  {$ENDIF}
+ end;
+ 
+ function vlua_toarea( L: Plua_State; Index : Integer ) : TArea;
+ var AreaPtr : PArea;
+ begin
++  {$IFDEF VITA}
++  AreaPtr := vlua_testarea( L, Index );
++  if AreaPtr = nil then AreaPtr := luaL_checkudata( L, Index, VALKYRIE_AREA );
++  {$ELSE}
+   AreaPtr := luaL_checkudata( L, Index, VALKYRIE_AREA );
++  {$ENDIF}
+   Exit( AreaPtr^ );
+ end;
+ 
+ function vlua_toparea( L: Plua_State; Index : Integer ) : PArea;
+ var AreaPtr : PArea;
+ begin
++  {$IFDEF VITA}
++  AreaPtr := vlua_testarea( L, Index );
++  if AreaPtr = nil then AreaPtr := luaL_checkudata( L, Index, VALKYRIE_AREA );
++  {$ELSE}
+   AreaPtr := luaL_checkudata( L, Index, VALKYRIE_AREA );
++  {$ENDIF}
+   Exit( AreaPtr );
+ end;
+ 
+@@ -320,7 +409,13 @@ begin
+   AreaPtr  := PArea(lua_newuserdata(L, SizeOf(TArea)));
+   AreaPtr^ := Area;
+ 
++  {$IFDEF VITA}
++  if ( L = GAreaState ) and ( GAreaMetaRef <> 0 )
++    then lua_rawgeti( L, LUA_REGISTRYINDEX, GAreaMetaRef )
++    else luaL_getmetatable( L, VALKYRIE_AREA );
++  {$ELSE}
+   luaL_getmetatable( L, VALKYRIE_AREA );
++  {$ENDIF}
+   lua_setmetatable( L, -2 );
+ end;
+ 
+@@ -598,9 +693,27 @@ end;
+ 
+ function lua_coord_index( L: Plua_State ): Integer; cdecl;
+ var PCoord : PCoord2D;
++    {$IFDEF VITA}
++    Key    : PChar;
++    KeyLen : LongWord;
++    {$ELSE}
+     Index  : AnsiString;
++    {$ENDIF}
+ begin
+   PCoord := vlua_topcoord( L, 1 );
++  {$IFDEF VITA}
++  Key := lua_tolstring( L, 2, @KeyLen );
++  if ( Key <> nil ) and ( KeyLen = 1 ) then
++  begin
++    if Key[0] = 'x' then begin lua_pushinteger( L, PCoord^.x ); Exit(1); end;
++    if Key[0] = 'y' then begin lua_pushinteger( L, PCoord^.y ); Exit(1); end;
++  end;
++  if ( L = GCoordState ) and ( GCoordGlobalRef <> 0 )
++    then lua_rawgeti( L, LUA_REGISTRYINDEX, GCoordGlobalRef )
++    else lua_getglobal( L, 'coord' );
++  lua_pushvalue( L, 2 );
++  lua_rawget( L, -2 );
++  {$ELSE}
+   Index  := lua_tostring( L, 2 );
+        if Index = 'x' then lua_pushinteger( L, PCoord^.x )
+   else if Index = 'y' then lua_pushinteger( L, PCoord^.y )
+@@ -610,19 +723,34 @@ begin
+       lua_pushvalue( L, -2 );
+       lua_rawget( L, -2 );
+     end;
++  {$ENDIF}
+   Exit(1);
+ end;
+ 
+ function lua_coord_newindex( L: Plua_State ): Integer; cdecl;
+ var PCoord : PCoord2D;
++    {$IFDEF VITA}
++    Key    : PChar;
++    KeyLen : LongWord;
++    {$ELSE}
+     Index  : AnsiString;
++    {$ENDIF}
+     Value  : Integer;
+ begin
+   PCoord := vlua_topcoord( L, 1 );
+-  Index  := lua_tostring( L, 2 );
+   Value  := lua_tointeger_def( L, 3, 0 );
++  {$IFDEF VITA}
++  Key := lua_tolstring( L, 2, @KeyLen );
++  if ( Key <> nil ) and ( KeyLen = 1 ) then
++  begin
++    if Key[0] = 'x' then PCoord^.x := Value
++    else if Key[0] = 'y' then PCoord^.y := Value;
++  end;
++  {$ELSE}
++  Index  := lua_tostring( L, 2 );
+        if Index = 'x' then PCoord^.x := Value
+   else if Index = 'y' then PCoord^.y := Value;
++  {$ENDIF}
+   Exit(0);
+ end;
+ 
+@@ -690,8 +818,13 @@ function lua_area_coords_closure( L: Plua_State): Integer; cdecl;
+ var Area : PArea;
+     c    : PCoord2D;
+ begin
++  {$IFDEF VITA}
++  Area := PArea( lua_touserdata( L, lua_upvalueindex(1) ) );
++  c    := PCoord2D( lua_touserdata( L, lua_upvalueindex(2) ) );
++  {$ELSE}
+   Area := vlua_toparea( L, lua_upvalueindex(1) );
+   c    := vlua_topcoord( L, lua_upvalueindex(2) );
++  {$ENDIF}
+ 
+   c^.x := c^.x + 1;
+   if c^.x > Area^.b.x then
+@@ -721,8 +854,13 @@ function lua_area_edges_closure( L: Plua_State): Integer; cdecl;
+ var Area : PArea;
+     c    : PCoord2D;
+ begin
++  {$IFDEF VITA}
++  Area := PArea( lua_touserdata( L, lua_upvalueindex(1) ) );
++  c    := PCoord2D( lua_touserdata( L, lua_upvalueindex(2) ) );
++  {$ELSE}
+   Area := vlua_toparea( L, lua_upvalueindex(1) );
+   c    := vlua_topcoord( L, lua_upvalueindex(2) );
++  {$ENDIF}
+ 
+   c^.x := c^.x + 1;
+   if c^.x > Area^.b.x then
+@@ -924,14 +1062,32 @@ end;
+ 
+ function lua_area_contains( L: Plua_State): Integer; cdecl;
+ var Area : PArea;
++    {$IFDEF VITA}
++    C    : PCoord2D;
++    A2   : PArea;
++    {$ENDIF}
+ begin
+   Area := vlua_toparea( L, 1 );
++  {$IFDEF VITA}
++  C := vlua_testcoord( L, 2 );
++  if C <> nil then
++    lua_pushboolean( L, Area^.Contains( C^ ) )
++  else
++  begin
++    A2 := vlua_testarea( L, 2 );
++    if A2 <> nil then
++      lua_pushboolean( L, Area^.Contains( A2^ ) )
++    else
++      luaL_argerror( L, 2, 'area or coord expected' );
++  end;
++  {$ELSE}
+        if vlua_iscoord( L, 2 ) then
+          lua_pushboolean( L, Area^.Contains( vlua_tocoord( L, 2 ) ) )
+   else if vlua_isarea( L, 2 ) then
+          lua_pushboolean( L, Area^.Contains( vlua_toarea( L, 2 ) ) )
+   else
+          luaL_argerror( L, 2, 'area or coord expected' );
++  {$ENDIF}
+   Exit(1);
+ end;
+ 
+@@ -959,9 +1115,27 @@ end;
+ 
+ function lua_area_index( L: Plua_State ): Integer; cdecl;
+ var Area  : PArea;
++    {$IFDEF VITA}
++    Key   : PChar;
++    KeyLen: LongWord;
++    {$ELSE}
+     Index : AnsiString;
++    {$ENDIF}
+ begin
+   Area  := vlua_toparea( L, 1 );
++  {$IFDEF VITA}
++  Key := lua_tolstring( L, 2, @KeyLen );
++  if ( Key <> nil ) and ( KeyLen = 1 ) then
++  begin
++    if Key[0] = 'a' then begin vlua_pushcoord( L, Area^.a ); Exit(1); end;
++    if Key[0] = 'b' then begin vlua_pushcoord( L, Area^.b ); Exit(1); end;
++  end;
++  if ( L = GAreaState ) and ( GAreaGlobalRef <> 0 )
++    then lua_rawgeti( L, LUA_REGISTRYINDEX, GAreaGlobalRef )
++    else lua_getglobal( L, 'area' );
++  lua_pushvalue( L, 2 );
++  lua_rawget( L, -2 );
++  {$ELSE}
+   Index := lua_tostring( L, 2 );
+        if Index = 'a' then vlua_pushcoord( L, Area^.a )
+   else if Index = 'b' then vlua_pushcoord( L, Area^.b )
+@@ -971,19 +1145,34 @@ begin
+       lua_pushvalue( L, -2 );
+       lua_rawget( L, -2 );
+     end;
++  {$ENDIF}
+   Exit(1);
+ end;
+ 
+ function lua_area_newindex( L: Plua_State ): Integer; cdecl;
+ var Area  : PArea;
++    {$IFDEF VITA}
++    Key   : PChar;
++    KeyLen: LongWord;
++    {$ELSE}
+     Index : AnsiString;
++    {$ENDIF}
+     Value : TCoord2D;
+ begin
+   Area  := vlua_toparea( L, 1 );
+-  Index := lua_tostring( L, 2 );
+   Value := vlua_tocoord( L, 3 );
++  {$IFDEF VITA}
++  Key := lua_tolstring( L, 2, @KeyLen );
++  if ( Key <> nil ) and ( KeyLen = 1 ) then
++  begin
++    if Key[0] = 'a' then Area^.a := Value
++    else if Key[0] = 'b' then Area^.b := Value;
++  end;
++  {$ELSE}
++  Index := lua_tostring( L, 2 );
+        if Index = 'a' then Area^.a := Value
+   else if Index = 'b' then Area^.b := Value;
++  {$ENDIF}
+   Exit(0);
+ end;
+ 
+@@ -1956,8 +2145,18 @@ end;
+ procedure RegisterCoordClass( L: Plua_State );
+ begin
+   vlua_newmetatable( L, VALKYRIE_COORD );
++  {$IFDEF VITA}
++  GCoordState   := L;
++  GCoordMetaPtr := lua_topointer( L, -1 );
++  lua_pushvalue( L, -1 );
++  GCoordMetaRef := luaL_ref( L, LUA_REGISTRYINDEX );
++  {$ENDIF}
+   luaL_register( L, nil, coordlib_m );
+   luaL_register( L, 'coord', coordlib_f );
++  {$IFDEF VITA}
++  lua_pushvalue( L, -1 );
++  GCoordGlobalRef := luaL_ref( L, LUA_REGISTRYINDEX );
++  {$ENDIF}
+ 
+   vlua_pushcoord( L, ZeroCoord2D );
+   lua_setfield( L, -2, 'ZERO' );
+@@ -1973,8 +2172,18 @@ end;
+ procedure RegisterAreaClass( L: Plua_State );
+ begin
+   vlua_newmetatable( L, VALKYRIE_AREA );
++  {$IFDEF VITA}
++  GAreaState   := L;
++  GAreaMetaPtr := lua_topointer( L, -1 );
++  lua_pushvalue( L, -1 );
++  GAreaMetaRef := luaL_ref( L, LUA_REGISTRYINDEX );
++  {$ENDIF}
+   luaL_register( L, nil, arealib_m );
+   luaL_register( L, 'area', arealib_f );
++  {$IFDEF VITA}
++  lua_pushvalue( L, -1 );
++  GAreaGlobalRef := luaL_ref( L, LUA_REGISTRYINDEX );
++  {$ENDIF}
+ 
+   lua_createtable( L, 0, 0 );
+   luaL_register( L, nil, arealib_sm );
+diff --git a/src/vluatype.pas b/src/vluatype.pas
+index 576b7871..ab7dfc9b 100644
+--- a/src/vluatype.pas
++++ b/src/vluatype.pas
+@@ -93,11 +93,26 @@ begin
+   lua_pop( L, 1 );
+ end;
+ 
++{$IFDEF VITA}
++var GPtrKeyState : Plua_State = nil;
++    GPtrKeyRef   : Integer    = 0;
++{$ENDIF}
++
+ function vlua_toobject ( L : Plua_State; Index : Integer ) : TObject;
+ begin
+   if not lua_istable( L , Index ) then Exit( nil );
+   Index := lua_absindex( L, Index );
++  {$IFDEF VITA}
++  if L <> GPtrKeyState then
++  begin
++    lua_pushlstring( L, '__ptr', 5 );
++    GPtrKeyRef   := luaL_ref( L, LUA_REGISTRYINDEX );
++    GPtrKeyState := L;
++  end;
++  lua_rawgeti( L, LUA_REGISTRYINDEX, GPtrKeyRef );
++  {$ELSE}
+   lua_pushstring( L, '__ptr' );
++  {$ENDIF}
+   lua_rawget( L, Index );
+   if not lua_isuserdata( L, -1 ) then
+   begin
 diff --git a/src/vnullio.pas b/src/vnullio.pas
 new file mode 100644
-index 0000000..57f69af
+index 00000000..57f69af4
 --- /dev/null
 +++ b/src/vnullio.pas
 @@ -0,0 +1,318 @@
@@ -2219,7 +2671,7 @@ index 0000000..57f69af
 +
 +end.
 diff --git a/src/vos.pas b/src/vos.pas
-index 08cb872..94df802 100644
+index 08cb872c..94df802b 100644
 --- a/src/vos.pas
 +++ b/src/vos.pas
 @@ -141,6 +141,9 @@ begin
@@ -2233,7 +2685,7 @@ index 08cb872..94df802 100644
  
  function GetOSXFrameworksPath: AnsiString;
 diff --git a/src/vparticleengine.pas b/src/vparticleengine.pas
-index 735fbf4..aba0358 100644
+index 735fbf45..aba0358e 100644
 --- a/src/vparticleengine.pas
 +++ b/src/vparticleengine.pas
 @@ -16,7 +16,7 @@ type
@@ -2264,7 +2716,7 @@ index 735fbf4..aba0358 100644
      Active        : Boolean;
      HasBurst      : Boolean;
 diff --git a/src/vsdlaudio.pas b/src/vsdlaudio.pas
-index ceea8df..e00eb1f 100644
+index ceea8dff..e00eb1f6 100644
 --- a/src/vsdlaudio.pas
 +++ b/src/vsdlaudio.pas
 @@ -9,9 +9,13 @@ type
@@ -2539,7 +2991,7 @@ index ceea8df..e00eb1f 100644
    iProps := SDL_CreateProperties();
    if aLoop then SDL_SetNumberProperty(iProps, 'SDL_mixer.play.loops', -1);
 diff --git a/src/vsdlio.pas b/src/vsdlio.pas
-index 953c172..564dc99 100644
+index 953c1725..564dc99b 100644
 --- a/src/vsdlio.pas
 +++ b/src/vsdlio.pas
 @@ -1,7 +1,7 @@
@@ -2886,7 +3338,7 @@ index 953c172..564dc99 100644
  
  function TSDLIODriver.SetDisplayMode( aIndex : Integer ) : Boolean;
 diff --git a/src/vspriteengine.pas b/src/vspriteengine.pas
-index ce27719..5c9a80e 100644
+index ce277199..5c9a80e2 100644
 --- a/src/vspriteengine.pas
 +++ b/src/vspriteengine.pas
 @@ -55,6 +55,11 @@ TSpriteDataSet = class
@@ -3634,7 +4086,7 @@ index ce27719..5c9a80e 100644
  
  constructor TGLTexturedColored4Quads.Create;
 diff --git a/src/vstoreinterface.pas b/src/vstoreinterface.pas
-index ad52de6..d6ac915 100644
+index ad52de6e..d6ac9159 100644
 --- a/src/vstoreinterface.pas
 +++ b/src/vstoreinterface.pas
 @@ -62,6 +62,32 @@ implementation
@@ -3682,7 +4134,7 @@ index ad52de6..d6ac915 100644
      Exit( TSteam.Create );
    vdebug.Log('TStoreInterface : no store API detected, initializing stub');
 diff --git a/src/vtextures.pas b/src/vtextures.pas
-index c7232d1..0329047 100644
+index c7232d1e..03290471 100644
 --- a/src/vtextures.pas
 +++ b/src/vtextures.pas
 @@ -75,7 +75,13 @@ end;
