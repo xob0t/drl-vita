@@ -25,6 +25,19 @@ const
   VPROF_BLIT_FB     = 15;
   VPROF_VGL_SWAP    = 16;
   VPROF_CAP_STAT    = 17;
+  VPROF_BLOOM_EMIT  = 18;
+  VPROF_BLOOM_BLUR  = 19;
+  VPROF_BLOOM_COMP  = 20;
+  VPROF_SPR_DRAW    = 21;
+  VPROF_TERR_WALL   = 22;
+  VPROF_TERR_FLUID  = 23;
+  VPROF_TERR_PLAIN  = 24;
+  VPROF_TERR_RB     = 25;
+  VPROF_RB_VIEW     = 26;
+  VPROF_RB_LIGHT    = 27;
+  VPROF_RB_MAP      = 28;
+  VPROF_RB_FLOW     = 29;
+  VPROF_RB_ANIM     = 30;
 
 procedure vita_prof_begin(id: LongInt); cdecl; external name 'vita_prof_begin';
 procedure vita_prof_end(id: LongInt); cdecl; external name 'vita_prof_end';

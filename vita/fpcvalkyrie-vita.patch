@@ -1074,20 +1074,35 @@ index 1be0984..8b87bfd 100644
  end;
  
 diff --git a/src/vgldrawarrays.pas b/src/vgldrawarrays.pas
-index dc6493b..efb40b9 100644
+index dc6493b..ec858b4 100644
 --- a/src/vgldrawarrays.pas
 +++ b/src/vgldrawarrays.pas
-@@ -27,6 +27,9 @@ protected
+@@ -20,6 +20,12 @@ type TGLDrawArrays = class
+   procedure Update;
+   procedure Draw;
+   function Empty : Boolean;
++  {$IFDEF VITA}
++  // Snapshot of the current contents of every array, appended back with one
++  // Move per array (static geometry reused across frames).
++  procedure SaveSnapshot;
++  procedure AppendSnapshot;
++  {$ENDIF}
+   destructor Destroy; override;
+ protected
+   procedure PushArray( aArray : TRawPointerArray; aElements : Cardinal; aGLType   : Cardinal; aLocation : Integer );
+@@ -27,6 +33,11 @@ protected
    FVAO    : Cardinal;
    FArrays : TRawArrayArray;
    FData   : TGLArrayDataArray;
 +  {$IFDEF VITA}
 +  FFloatScratch : array of Single;
++  FSnapshot     : array of array of Byte;
++  FSnapCount    : array of Integer;
 +  {$ENDIF}
  end;
  
  type TGLDrawArraysArray = specialize TGObjectArray< TGLDrawArrays >;
-@@ -50,7 +53,7 @@ end;
+@@ -50,7 +61,7 @@ end;
  
  implementation
  
@@ -1096,7 +1111,7 @@ index dc6493b..efb40b9 100644
  
  { TGLDrawArrays }
  
-@@ -71,12 +74,49 @@ end;
+@@ -71,12 +82,49 @@ end;
  
  procedure TGLDrawArrays.Update;
  var iCount : DWord;
@@ -1147,7 +1162,7 @@ index dc6493b..efb40b9 100644
    end;
    glBindBuffer( GL_ARRAY_BUFFER, 0);
  end;
-@@ -91,7 +131,12 @@ begin
+@@ -91,7 +139,12 @@ begin
    begin
      glEnableVertexAttribArray( FData[iCount].AttrLoc );
      glBindBuffer( GL_ARRAY_BUFFER, FData[iCount].VBO );
@@ -1161,16 +1176,53 @@ index dc6493b..efb40b9 100644
    end;
  
    glDrawArrays( GL_TRIANGLES, 0, FArrays[0].Size * 6 );
-@@ -122,6 +167,9 @@ begin
+@@ -122,9 +175,46 @@ begin
    end;
    glDeleteVertexArrays( 1, @FVAO );
    FreeAndNil( FData );
 +  {$IFDEF VITA}
 +  SetLength( FFloatScratch, 0 );
++  SetLength( FSnapshot, 0 );
++  SetLength( FSnapCount, 0 );
 +  {$ENDIF}
    inherited Destroy;
  end;
  
++{$IFDEF VITA}
++procedure TGLDrawArrays.SaveSnapshot;
++var i, iBytes : Integer;
++begin
++  SetLength( FSnapshot, FArrays.Size );
++  SetLength( FSnapCount, FArrays.Size );
++  for i := 0 to FArrays.Size-1 do
++  begin
++    FSnapCount[i] := FArrays[i].Size;
++    iBytes := FArrays[i].Size * FArrays[i].ItemSize;
++    if Length( FSnapshot[i] ) < iBytes then
++      SetLength( FSnapshot[i], iBytes );
++    if iBytes > 0 then
++      Move( FArrays[i].Data^, FSnapshot[i][0], iBytes );
++  end;
++end;
++
++procedure TGLDrawArrays.AppendSnapshot;
++var i, iOld, iCount : Integer;
++begin
++  if Length( FSnapCount ) <> FArrays.Size then Exit;
++  for i := 0 to FArrays.Size-1 do
++  begin
++    iCount := FSnapCount[i];
++    if iCount = 0 then Continue;
++    iOld := FArrays[i].Size;
++    FArrays[i].Resize( iOld + iCount );
++    Move( FSnapshot[i][0], ( FArrays[i].Data + iOld * FArrays[i].ItemSize )^, iCount * FArrays[i].ItemSize );
++  end;
++end;
++{$ENDIF}
++
+ procedure TGLDrawArrays.PushArray( aArray: TRawPointerArray; aElements: Cardinal; aGLType: Cardinal; aLocation : Integer );
+ var iData : TGLArrayData;
+     iVBO  : Integer;
 diff --git a/src/vglframebuffer.pas b/src/vglframebuffer.pas
 index 2809cd6..b242cc2 100644
 --- a/src/vglframebuffer.pas
@@ -2834,10 +2886,22 @@ index 953c172..564dc99 100644
  
  function TSDLIODriver.SetDisplayMode( aIndex : Integer ) : Boolean;
 diff --git a/src/vspriteengine.pas b/src/vspriteengine.pas
-index ce27719..241711f 100644
+index ce27719..5c9a80e 100644
 --- a/src/vspriteengine.pas
 +++ b/src/vspriteengine.pas
-@@ -91,6 +91,11 @@ TSpriteEngine = class
+@@ -55,6 +55,11 @@ TSpriteDataSet = class
+ private
+   FTransitions : TGLSpriteTransitionQuads;
+   FData        : TGLTexturedColored4Quads;
++  {$IFDEF VITA}
++  // A quad queued since the last draw has a glow color (possible outline).
++  FOutline     : Boolean;
++  FOutlineSnap : Boolean;
++  {$ENDIF}
+   FEngine      : TSpriteEngine;
+   FTexUnit     : TVec2f;
+   FRowSize     : Word;
+@@ -91,6 +96,17 @@ TSpriteEngine = class
    procedure SetScale( aScale : Byte );
    procedure SetScale( aScale : Single );
    procedure Draw;
@@ -2845,11 +2909,17 @@ index ce27719..241711f 100644
 +  // Bloom pre-pass: draws the queued sprites with emissive-only shaders into the
 +  // bound target. The next Draw reuses the uploaded vertex buffers.
 +  procedure DrawEmissive;
++  // Static geometry cache: SaveLayerCache snapshots everything queued so far in
++  // every layer; RestoreLayerCache queues that snapshot again. Restore fails
++  // (returns False) after Reset, Clear, Add or SetScale until the next save.
++  function LayersEmpty : Boolean;
++  procedure SaveLayerCache;
++  function RestoreLayerCache : Boolean;
 +  {$ENDIF}
    procedure Update( aProjection : TMatrix44 );
    procedure DrawSet( const aData : TSpriteDataSet );
    function Add( aNormal, aCosplay, aEmissive, aOutline : TTexture; aOrder : Integer; aTransitions : Boolean = False ) : Integer;
-@@ -99,6 +104,7 @@ private
+@@ -99,6 +115,7 @@ private
    procedure SetTexture( aTextureID : DWord );
    procedure UpdatePosition( aLocation : Integer );
    procedure WarmUpDataSet( aData : TSpriteDataSet );
@@ -2857,7 +2927,7 @@ index ce27719..241711f 100644
  private
  
    FVAO                : Cardinal;
-@@ -118,6 +124,14 @@ private
+@@ -118,6 +135,17 @@ private
    FLayers             : TSpriteDataSetArray;
    FLayersSorted       : TSpriteDataSetArray;
    FTZeroID            : DWord;
@@ -2868,11 +2938,14 @@ index ce27719..241711f 100644
 +  FTransitionEmissiveUniforms : TSpriteProgramUniforms;
 +  FTransitionEmissiveTexUnit  : Integer;
 +  FPreUploaded                : Boolean;
++  FProgramNoOutline           : TGLProgram;
++  FNoOutlineUniforms          : TSpriteProgramUniforms;
++  FLayerCacheValid            : Boolean;
 +  {$ENDIF}
  public
    property Scale     : Single read FScale;
    property Grid      : TVec2i read FGrid;
-@@ -157,6 +171,235 @@ VGL_TRANSITION_MASKS       = 6;
+@@ -157,6 +185,254 @@ VGL_TRANSITION_MASKS       = 6;
  VGL_TRANSITION_TINTS       = 7;
  VGL_TRANSITION_EMISSIONS   = 11;
  
@@ -2920,12 +2993,16 @@ index ce27719..241711f 100644
 +'  gl_Position     = mul(float4(uposition + position, 1.0), utransform);'+#10+
 +'}'+#10;
 +
-+VSpriteFragmentShader : Ansistring =
++// Main sprite pass: shade_sprite with selects instead of branches (same result;
++// one discard covers both of its alpha tests, since light.w <= 1). The pass is
++// fragment-bound on Vita, so the outline lookup, a branch that costs ~2.5 ms per
++// full-screen frame even when not taken, lives only in VSpriteFragmentShader and
++// layers without outline glow this frame draw with VSpriteFragmentShaderNoOutline.
++VSpriteFragmentHead =
 +'uniform sampler2D unormal   : TEXUNIT0;'+#10+
 +'uniform sampler2D ucosplay  : TEXUNIT1;'+#10+
 +'uniform sampler2D uemissive : TEXUNIT2;'+#10+
 +'uniform sampler2D uoutline  : TEXUNIT3;'+#10+
-+VSpriteShadingFunctions+
 +'half4 main('+#10+
 +'  float2 otexcoord       : TEXCOORD0,'+#10+
 +'  half4  ocolor          : TEXCOORD1,'+#10+
@@ -2933,13 +3010,28 @@ index ce27719..241711f 100644
 +'  half4  oglow_color     : TEXCOORD3,'+#10+
 +'  half4  oemissive_color : TEXCOORD4'+#10+
 +') : COLOR {'+#10+
-+'  half emissive;'+#10+
-+'  half4 out_color = shade_sprite(otexcoord, ocolor, ocos_color, oemissive_color, emissive);'+#10+
-+'  if ( oglow_color.w > 0.0h && oglow_color.w < 0.2h && emissive == 0.0h ) {'+#10+
++'  half4 base = (half4)tex2D(unormal, otexcoord);'+#10+
++'  half emissive = (half)tex2D(uemissive, otexcoord).x;'+#10+
++'  half3 cosplay = (half3)tex2D(ucosplay, otexcoord).xyz;'+#10+
++'  bool lit = emissive > 0.0h;'+#10+
++'  half3 tint = cosplay * (lit ? oemissive_color.xyz : ocos_color.xyz);'+#10+
++'  half4 color = half4((base.xyz + tint) * max(ocolor.xyz, half3(emissive, emissive, emissive)), base.w * ocolor.w);'+#10+
++'  bool colored = lit && (ocolor.x != ocolor.y || ocolor.y != ocolor.z);'+#10+
++'  color = colored ? color * ocolor : color;'+#10+
++'  if (color.w < 0.1h) discard;'+#10;
++
++VSpriteFragmentShader : Ansistring =
++VSpriteFragmentHead+
++'  if ( oglow_color.w > 0.0h && oglow_color.w < 0.2h && !lit ) {'+#10+
 +'    half outline = (half)tex2D(uoutline, otexcoord).x;'+#10+
-+'    if ( outline > 0.0h ) out_color.xyz = oglow_color.xyz * outline;'+#10+
++'    if ( outline > 0.0h ) color.xyz = oglow_color.xyz * outline;'+#10+
 +'  }'+#10+
-+'  return out_color;'+#10+
++'  return color;'+#10+
++'}'+#10;
++
++VSpriteFragmentShaderNoOutline : Ansistring =
++VSpriteFragmentHead+
++'  return color;'+#10+
 +'}'+#10;
 +
 +VSpriteTransitionVertexShader : Ansistring =
@@ -3108,7 +3200,7 @@ index ce27719..241711f 100644
  // Both material-selection paths use the same tint, light and emission rules.
  VSpriteShadingFunctions =
  'vec4 shade_sprite(vec2 uv, vec4 light, vec4 tint_color, vec4 emission_color, out float emissive) {'+#10+
-@@ -304,6 +547,7 @@ VSpriteShadingFunctions+
+@@ -304,6 +580,7 @@ VSpriteShadingFunctions+
  '  frag_color = color;'+#10+
  '  emissive_color = sprite_emission(color, emissive, oemissions[selected].w);'+#10+
  '}'+#10;
@@ -3116,11 +3208,73 @@ index ce27719..241711f 100644
  {$POP}
  
  { TSpriteTransitionMaterial }
-@@ -642,6 +886,12 @@ begin
+@@ -367,6 +644,9 @@ procedure TSpriteDataSet.Push( aSpriteID : DWord; aCoord : TCoord2D; aColor, aCo
+ var iv2a, iv2b    : TVec2i;
+     ita, itb, its : TVec2f;
+ begin
++  {$IFDEF VITA}
++  if aGlowColor.A <> 0 then FOutline := True;
++  {$ENDIF}
+   iv2a := Vec2i( aCoord.X-1, aCoord.Y-1 ) * FEngine.FGrid;
+   iv2b := Vec2i( aCoord.X, aCoord.Y )     * FEngine.FGrid;
+ 
+@@ -390,6 +670,9 @@ procedure TSpriteDataSet.PushXY( aSpriteID, aSize : DWord; aPos : TVec2i; aQColo
+ var iv2b          : TVec2i;
+     ita, itb, its : TVec2f;
+ begin
++  {$IFDEF VITA}
++  if aGlowColor.A <> 0 then FOutline := True;
++  {$ENDIF}
+   if aSpriteID = 0 then Exit;
+   iv2b := aPos + FEngine.FGrid.Scaled( aSize );
+ 
+@@ -419,6 +702,9 @@ procedure TSpriteDataSet.PushXY( aSpriteID, aSize : DWord; aPos : TVec2i; aColor
+ var iv2a, iv2b, iv2o : TVec2i;
+     ita, itb, its    : TVec2f;
+ begin
++  {$IFDEF VITA}
++  if aGlowColor.A <> 0 then FOutline := True;
++  {$ENDIF}
+   if aSpriteID = 0 then Exit;
+   iv2a := aPos;
+   iv2b := aPos + FEngine.FGrid.Scaled( aSize );
+@@ -447,6 +733,9 @@ end;
+ 
+ procedure TSpriteDataSet.Push( aQCoord : PGLRawQCoord; aQTex : PGLRawQTexCoord; aQColor : PGLRawQColor; aCosColor, aGlowColor, aEmissive : TColor; aZ : Integer = 0);
+ begin
++  {$IFDEF VITA}
++  if aGlowColor.A <> 0 then FOutline := True;
++  {$ENDIF}
+   FData.PushQuad(
+     TGLQVec3i.Create(
+       TVec3i.CreateFrom( aQCoord^.Data[0], aZ ),
+@@ -470,6 +759,9 @@ end;
+ procedure TSpriteDataSet.Push( aQCoord : PGLRawQCoord; aQTex : PGLRawQTexCoord; aColor, aCosColor, aGlowColor, aEmissive : TColor; aZ : Integer = 0);
+ var iColorVec : TGLVec4f;
+ begin
++  {$IFDEF VITA}
++  if aGlowColor.A <> 0 then FOutline := True;
++  {$ENDIF}
+   iColorVec := aColor.toVec4f;
+   FData.PushQuad(
+     TGLQVec3i.Create(
+@@ -489,6 +781,9 @@ end;
+ procedure TSpriteDataSet.PushPart( aSpriteID : DWord; aPa, aPb : TVec2i; aQColor : PGLRawQColor; aCosColor, aGlowColor, aEmissive : TColor; aZ : Integer; aTa, aTb : TVec2f );
+ var its : TVec2f;
+ begin
++  {$IFDEF VITA}
++  if aGlowColor.A <> 0 then FOutline := True;
++  {$ENDIF}
+   its := TVec2f.CreateModDiv( aSpriteID-1, FRowSize );
+   ata := ( its + aTa ) * FTexUnit;
+   atb := ( its + aTb ) * FTexUnit;
+@@ -642,6 +937,14 @@ begin
        glUniformMatrix4fv( FSpriteUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
        FTransitionProgram.Bind;
        glUniformMatrix4fv( FTransitionUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
 +      {$IFDEF VITA}
++      FProgramNoOutline.Bind;
++      glUniformMatrix4fv( FNoOutlineUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
 +      FEmissiveProgram.Bind;
 +      glUniformMatrix4fv( FEmissiveUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
 +      FTransitionEmissiveProgram.Bind;
@@ -3129,7 +3283,7 @@ index ce27719..241711f 100644
        FTransitionProgram.UnBind;
        Exit;
      end;
-@@ -665,8 +915,12 @@ begin
+@@ -665,8 +968,12 @@ begin
    glActiveTexture( GL_TEXTURE0 );
  
    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
@@ -3142,17 +3296,28 @@ index ce27719..241711f 100644
  
    if (not aData.FData.Empty) or ((aData.FTransitions <> nil) and (not aData.FTransitions.Empty)) then
    begin
-@@ -681,6 +935,9 @@ begin
+@@ -680,10 +987,20 @@ begin
+     SetTexture( aData.TOutlineID );
      if not aData.FData.Empty then
      begin
-       FProgram.Bind;
 +      {$IFDEF VITA}
++      if aData.FOutline
++        then FProgram.Bind
++        else FProgramNoOutline.Bind;
 +      if not FPreUploaded then
++      {$ELSE}
+       FProgram.Bind;
 +      {$ENDIF}
        aData.FData.Update;
        aData.FData.Draw;
        aData.FData.Clear;
-@@ -691,6 +948,9 @@ begin
++      {$IFDEF VITA}
++      aData.FOutline := False;
++      {$ENDIF}
+       FProgram.UnBind;
+     end;
+     if (aData.FTransitions <> nil) and (not aData.FTransitions.Empty) then
+@@ -691,6 +1008,9 @@ begin
        FTransitionProgram.Bind;
        UpdatePosition( FTransitionUniforms.Position );
        glUniform2f( FTransitionTexUnit, aData.FTexUnit.X, aData.FTexUnit.Y );
@@ -3162,18 +3327,19 @@ index ce27719..241711f 100644
        aData.FTransitions.Update;
        aData.FTransitions.Draw;
        aData.FTransitions.Clear;
-@@ -724,6 +984,10 @@ begin
+@@ -724,6 +1044,11 @@ begin
    glDeleteVertexArrays(1, @FVAO);
    FreeAndNil( FTransitionProgram );
    FreeAndNil( FProgram );
 +  {$IFDEF VITA}
 +  FreeAndNil( FTransitionEmissiveProgram );
 +  FreeAndNil( FEmissiveProgram );
++  FreeAndNil( FProgramNoOutline );
 +  {$ENDIF}
    FreeAndNil( FLayers );
    FreeAndNil( FLayersSorted );
  end;
-@@ -738,8 +1002,78 @@ begin
+@@ -738,8 +1063,93 @@ begin
    FCurrentTexture    := 0;
    FLayersDirty       := True;
  
@@ -3228,6 +3394,21 @@ index ce27719..241711f 100644
 +    GLAttribBind( VGL_TRANSITION_EMISSIONS + 2, 'emissive2' ),
 +    GLAttribBind( VGL_TRANSITION_EMISSIONS + 3, 'emissive3' )
 +  ] );
++  FProgramNoOutline := TGLProgram.Create( VSpriteVertexShader, VSpriteFragmentShaderNoOutline, [
++    GLAttribBind( VGL_POSITION_LOCATION, 'position' ),
++    GLAttribBind( VGL_TEXCOORD_LOCATION, 'texcoord' ),
++    GLAttribBind( VGL_COLOR_LOCATION,    'color' ),
++    GLAttribBind( VGL_COLOR2_LOCATION,   'cos_color' ),
++    GLAttribBind( VGL_COLOR3_LOCATION,   'glow_color' ),
++    GLAttribBind( VGL_COLOR4_LOCATION,   'emissive_color' )
++  ] );
++  FNoOutlineUniforms.Transform := FProgramNoOutline.GetUniformLocation( 'utransform' );
++  FNoOutlineUniforms.Position := FProgramNoOutline.GetUniformLocation( 'uposition' );
++  FProgramNoOutline.Bind;
++  FProgramNoOutline.SetUniformi( 'unormal', 0 );
++  FProgramNoOutline.SetUniformi( 'ucosplay', 1 );
++  FProgramNoOutline.SetUniformi( 'uemissive', 2 );
++  FProgramNoOutline.UnBind;
 +  FEmissiveUniforms.Transform := FEmissiveProgram.GetUniformLocation( 'utransform' );
 +  FEmissiveUniforms.Position := FEmissiveProgram.GetUniformLocation( 'uposition' );
 +  FTransitionEmissiveUniforms.Transform := FTransitionEmissiveProgram.GetUniformLocation( 'utransform' );
@@ -3252,7 +3433,33 @@ index ce27719..241711f 100644
    FSpriteUniforms.Transform := FProgram.GetUniformLocation( 'utransform' );
    FSpriteUniforms.Position := FProgram.GetUniformLocation( 'uposition' );
    FTransitionUniforms.Transform := FTransitionProgram.GetUniformLocation( 'utransform' );
-@@ -822,6 +1156,11 @@ begin
+@@ -778,6 +1188,9 @@ var iSet : TSpriteDataSet;
+ begin
+   FCurrentTexture    := 0;
+   FLayersDirty       := True;
++  {$IFDEF VITA}
++  FLayerCacheValid   := False;
++  {$ENDIF}
+   for iSet in FLayers do
+     iSet.Free;
+   FLayers.Clear;
+@@ -787,9 +1200,15 @@ end;
+ procedure TSpriteEngine.Clear;
+ var iSet : TSpriteDataSet;
+ begin
++  {$IFDEF VITA}
++  FLayerCacheValid := False;
++  {$ENDIF}
+   for iSet in FLayers do
+   begin
+     iSet.FData.Clear;
++    {$IFDEF VITA}
++    iSet.FOutline := False;
++    {$ENDIF}
+     if iSet.FTransitions <> nil then iSet.FTransitions.Clear;
+   end;
+ end;
+@@ -822,6 +1241,11 @@ begin
  end;
  
  procedure TSpriteEngine.WarmUp( const aTargets : array of TGLFramebuffer );
@@ -3264,7 +3471,7 @@ index ce27719..241711f 100644
  var iProjection      : TMatrix44;
      iPosition        : TVec2i;
      iData            : TSpriteDataSet;
-@@ -931,6 +1270,7 @@ begin
+@@ -931,15 +1355,22 @@ begin
      glDepthMask( iDepthMask );
    end;
  end;
@@ -3272,7 +3479,32 @@ index ce27719..241711f 100644
  
  procedure TSpriteEngine.SetScale( aScale : Byte );
  begin
-@@ -966,7 +1306,7 @@ begin
++  {$IFDEF VITA}
++  FLayerCacheValid := False;
++  {$ENDIF}
+   FScale := aScale;
+   FGrid.Init( FTileSize.X * aScale, FTileSize.Y * aScale );
+ end;
+ 
+ procedure TSpriteEngine.SetScale( aScale : Single );
+ begin
++  {$IFDEF VITA}
++  FLayerCacheValid := False;
++  {$ENDIF}
+   FFuzzyMode := Abs( aScale - Integer( aScale ) ) > 0.1;
+   FScale := aScale;
+   FGrid.Init( Round( FTileSize.X * aScale ), Round( FTileSize.Y * aScale ) );
+@@ -949,6 +1380,9 @@ function TSpriteEngine.Add( aNormal, aCosplay, aEmissive, aOutline : TTexture; a
+ var i : DWord;
+ begin
+   Assert( aNormal <> nil, 'Normal texture needs to be present in spritesheet!');
++  {$IFDEF VITA}
++  FLayerCacheValid := False;
++  {$ENDIF}
+   if FLayers.Size > 0 then
+   for i := 0 to FLayers.Size - 1 do
+     if FLayers[i].TNormalID = aNormal.GLTexture then
+@@ -966,7 +1400,7 @@ begin
    Exit( aLayerA.Order - aLayerB.Order );
  end;
  
@@ -3281,7 +3513,7 @@ index ce27719..241711f 100644
  var iSet : TSpriteDataSet;
  begin
    if FLayersDirty then
-@@ -977,15 +1317,78 @@ begin
+@@ -977,16 +1411,119 @@ begin
      FLayersSorted.Sort( @SpriteEngineLayerSort );
      FLayersDirty := False;
    end;
@@ -3293,6 +3525,10 @@ index ce27719..241711f 100644
 +  SortLayers;
  
    FCurrentTexture := 0;
++  {$IFDEF VITA}
++  FProgramNoOutline.Bind;
++  UpdatePosition( FNoOutlineUniforms.Position );
++  {$ENDIF}
    FProgram.Bind;
    UpdatePosition( FSpriteUniforms.Position );
    for iSet in FLayersSorted do
@@ -3300,11 +3536,47 @@ index ce27719..241711f 100644
 +  {$IFDEF VITA}
 +  FPreUploaded := False;
 +  {$ENDIF}
-+
-+  glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
-+end;
+ 
+   glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+ end;
  
 +{$IFDEF VITA}
++function TSpriteEngine.LayersEmpty : Boolean;
++var iSet : TSpriteDataSet;
++begin
++  for iSet in FLayers do
++  begin
++    if not iSet.FData.Empty then Exit( False );
++    if ( iSet.FTransitions <> nil ) and ( not iSet.FTransitions.Empty ) then Exit( False );
++  end;
++  Exit( True );
++end;
++
++procedure TSpriteEngine.SaveLayerCache;
++var iSet : TSpriteDataSet;
++begin
++  for iSet in FLayers do
++  begin
++    iSet.FData.SaveSnapshot;
++    iSet.FOutlineSnap := iSet.FOutline;
++    if iSet.FTransitions <> nil then iSet.FTransitions.SaveSnapshot;
++  end;
++  FLayerCacheValid := True;
++end;
++
++function TSpriteEngine.RestoreLayerCache : Boolean;
++var iSet : TSpriteDataSet;
++begin
++  if not FLayerCacheValid then Exit( False );
++  for iSet in FLayers do
++  begin
++    iSet.FData.AppendSnapshot;
++    if iSet.FOutlineSnap then iSet.FOutline := True;
++    if iSet.FTransitions <> nil then iSet.FTransitions.AppendSnapshot;
++  end;
++  Exit( True );
++end;
++
 +procedure TSpriteEngine.DrawEmissive;
 +var iSet      : TSpriteDataSet;
 +    iHasData  : Boolean;
@@ -3354,12 +3626,13 @@ index ce27719..241711f 100644
 +  FTransitionEmissiveProgram.UnBind;
 +  FPreUploaded := True;
 +  glEnable( GL_BLEND );
-   glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
- end;
++  glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
++end;
 +{$ENDIF}
- 
++
  { TGLTexturedColored4Quads }
  
+ constructor TGLTexturedColored4Quads.Create;
 diff --git a/src/vstoreinterface.pas b/src/vstoreinterface.pas
 index ad52de6..d6ac915 100644
 --- a/src/vstoreinterface.pas

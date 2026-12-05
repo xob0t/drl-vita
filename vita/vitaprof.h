@@ -25,7 +25,20 @@ enum {
     VPROF_BLIT_FB     = 15, // vsdlio.pas glBlitFramebuffer 1280x720 -> 960x544
     VPROF_VGL_SWAP    = 16, // vitalibs.c sceImeDialogGetStatus + vglSwapBuffers
     VPROF_CAP_STAT    = 17, // vitalibs.c vita_maybe_capture_shot
-    VPROF_SLOT_COUNT  = 18
+    VPROF_BLOOM_EMIT  = 18, // drlspritemapbase.pas RenderBloom emissive pre-pass
+    VPROF_BLOOM_BLUR  = 19, // drlspritemapbase.pas RenderBloom H+V blur
+    VPROF_BLOOM_COMP  = 20, // drlspritemapbase.pas CompositeBloom
+    VPROF_SPR_DRAW    = 21, // drlspritemapbase.pas FSpriteEngine.Draw (main scene)
+    VPROF_TERR_WALL   = 22, // drlspritemap.pas PushTerrain: PushWallDebrisTerrain
+    VPROF_TERR_FLUID  = 23, // drlspritemap.pas PushTerrain: PushFluidTerrain
+    VPROF_TERR_PLAIN  = 24, // drlspritemap.pas PushTerrain: base sprite push (plain/flow/multi)
+    VPROF_TERR_RB     = 25, // drlspritemap.pas terrain cache rebuild (count; reasons below)
+    VPROF_RB_VIEW     = 26, //   visible rect or grid changed
+    VPROF_RB_LIGHT    = 27, //   light map changed
+    VPROF_RB_MAP      = 28, //   per-tile map/explored state changed
+    VPROF_RB_FLOW     = 29, //   fluid flow shift changed
+    VPROF_RB_ANIM     = 30, //   animated deco frame changed
+    VPROF_SLOT_COUNT  = 31
 };
 
 // Exported C API (also called from Pascal via vita/vitaprof.pas)

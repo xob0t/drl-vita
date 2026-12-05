@@ -35,6 +35,19 @@ static const char *const kSlotNames[VPROF_SLOT_COUNT] = {
     "blit_fb",
     "vgl_swap",
     "cap_stat",
+    "bloom_emit",
+    "bloom_blur",
+    "bloom_comp",
+    "spr_draw",
+    "terr_wall",
+    "terr_fluid",
+    "terr_plain",
+    "terr_rb",
+    "rb_view",
+    "rb_light",
+    "rb_map",
+    "rb_flow",
+    "rb_anim",
 };
 
 typedef struct {
@@ -188,9 +201,14 @@ static void prof_emit_window(uint64_t now_wall) {
             (unsigned)(avg_us / 1000u), (unsigned)((avg_us % 1000u) / 10u),
             (unsigned)(max_us / 1000u), (unsigned)((max_us % 1000u) / 10u)
         );
+        // Slots entered more than once per frame report their calls per frame,
+        // the others how many times they ran in the window.
+        if (g_win_slot_calls[i] > nf)
+            pos = buf_append(pos, "(x%u)", (unsigned)(g_win_slot_calls[i] / nf));
+        else if (g_win_slot_calls[i] < nf)
+            pos = buf_append(pos, "(n=%u)", (unsigned)g_win_slot_calls[i]);
     }
     pos = buf_append(pos, "\n");
-
     uint64_t draw_c_x10 = (g_win_cnt.draw_calls * 10u) / nf;
     uint64_t draw_v_avg = g_win_cnt.draw_verts / nf;
     uint64_t draw_u_avg = g_win_cnt.draw_us / nf;
