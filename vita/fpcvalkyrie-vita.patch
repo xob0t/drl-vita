@@ -2468,7 +2468,7 @@ index ceea8df..e00eb1f 100644
    iProps := SDL_CreateProperties();
    if aLoop then SDL_SetNumberProperty(iProps, 'SDL_mixer.play.loops', -1);
 diff --git a/src/vsdlio.pas b/src/vsdlio.pas
-index 953c172..aa540d4 100644
+index 953c172..564dc99 100644
 --- a/src/vsdlio.pas
 +++ b/src/vsdlio.pas
 @@ -1,7 +1,7 @@
@@ -2480,7 +2480,41 @@ index 953c172..aa540d4 100644
  
  type TSDLIOFlag  = ( SDLIO_OpenGL, SDLIO_FullScreen, SDLIO_Resizable,
                       SDLIO_Gamepad, SDLIO_DesktopFullScreen );
-@@ -91,8 +91,14 @@ end;
+@@ -41,6 +41,10 @@ type TSDLIODriver = class( TIODriver )
+   procedure SetClipboard( const aValue : Ansistring ); override;
+   function GetClipboard : Ansistring; override;
+   function Rumble( aLow, aHigh : Word; aDuration : DWord ) : Boolean; override;
++  {$IFDEF VITA}
++  // Clears FBO 0 now if PreUpdate deferred it (see DeferClear).
++  procedure FlushClear;
++  {$ENDIF}
+ private
+   FFlags      : TSDLIOFlags;
+   FSizeX      : DWord;
+@@ -63,6 +67,10 @@ private
+   FPadTriggerState    : TIOPadTriggerState;
+   FPendingPadEvent    : TIOEvent;
+   FHasPendingPadEvent : Boolean;
++  {$IFDEF VITA}
++  FDeferClear         : Boolean;
++  FClearPending       : Boolean;
++  {$ENDIF}
+ private
+   function EventToIOEvent( event : PSDL_Event ) : TIOEvent;
+   function MouseEventToIOEvent( event : PSDL_Event ) : TIOEvent;
+@@ -76,6 +84,11 @@ private
+   procedure SetGamePadSupport( aValue : Boolean  );
+   procedure SetMouseSupport( aValue : Boolean );
+ public
++  {$IFDEF VITA}
++  // When set, PreUpdate leaves the FBO 0 clear to FlushClear, so offscreen passes
++  // can run before the display scene begins (vitaGL starts a scene on clear).
++  property DeferClear : Boolean     read FDeferClear write FDeferClear;
++  {$ENDIF}
+   property Width : DWord            read FSizeX;
+   property Height : DWord           read FSizeY;
+   property BPP : DWord              read FBPP;
+@@ -91,8 +104,14 @@ end;
  
  implementation
  
@@ -2497,7 +2531,7 @@ index 953c172..aa540d4 100644
  
  function SDLSymToCode( Key : SDL_Keycode ) : Byte;
  begin
-@@ -452,9 +458,15 @@ end;
+@@ -452,9 +471,15 @@ end;
  { TSDLIODriver }
  
  class function TSDLIODriver.GetCurrentResolution ( out aResult : TIOPoint ) : Boolean;
@@ -2513,7 +2547,7 @@ index 953c172..aa540d4 100644
  {$IFDEF WINDOWS}
    SetDPIAwareness;
  {$ENDIF}
-@@ -472,6 +484,7 @@ begin
+@@ -472,6 +497,7 @@ begin
       Exit( False );
    aResult.Init( iCurrent^.w, iCurrent^.h );
    Exit( True );
@@ -2521,7 +2555,7 @@ index 953c172..aa540d4 100644
  end;
  
  constructor TSDLIODriver.Create( aWidth, aHeight, aBPP : Word; aFlags : TSDLIOFlags );
-@@ -518,7 +531,14 @@ begin
+@@ -518,7 +544,14 @@ begin
      Log( LOGINFO, 'OpenGL Vendor       : %s', [ glGetString(GL_VENDOR) ] );
      Log( LOGINFO, 'OpenGL Renderer     : %s', [ glGetString(GL_RENDERER) ] );
      Log( LOGINFO, 'OpenGL Version      : %s', [ glGetString(GL_VERSION) ] );
@@ -2536,7 +2570,7 @@ index 953c172..aa540d4 100644
    end;
  
    // One SDL driver owns the process event filter. Registration may call it
-@@ -534,8 +554,13 @@ end;
+@@ -534,8 +567,13 @@ end;
  
  function TSDLIODriver.ResetDesktopVideoMode( aWidth, aHeight, aBPP : Word;
    aFlags : TSDLIOFlags ) : Boolean;
@@ -2550,7 +2584,7 @@ index 953c172..aa540d4 100644
    if ( FWindow <> nil ) and FFScreen and
       ( SDLIO_DesktopFullScreen in FFlags ) and
       ( SDL_GetWindowFlags( FWindow ) and SDL_WINDOW_FULLSCREEN <> 0 ) then Exit( True );
-@@ -552,9 +577,11 @@ begin
+@@ -552,9 +590,11 @@ begin
    FFlags := aFlags;
    SDL_SetWindowPosition( FWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED );
    Exit( True );
@@ -2562,7 +2596,7 @@ index 953c172..aa540d4 100644
  var iSDLFlags : DWord;
      iDM       : PSDL_DisplayMode;
  
-@@ -563,7 +590,38 @@ var iFScreen : Boolean;
+@@ -563,7 +603,38 @@ var iFScreen : Boolean;
      iClosest : SDL_DisplayMode;
      iCurrent : SDL_DisplayID;
      iWindowWidth, iWindowHeight : LongInt;
@@ -2601,7 +2635,7 @@ index 953c172..aa540d4 100644
    if SDLIO_DesktopFullScreen in aFlags then
      Exit( ResetDesktopVideoMode( aWidth, aHeight, aBPP, aFlags ) );
  
-@@ -669,15 +727,26 @@ begin
+@@ -669,15 +740,26 @@ begin
         Exit( False );
  
    Exit( True );
@@ -2628,7 +2662,7 @@ index 953c172..aa540d4 100644
  
    glClearColor( 0.0, 0.0, 0.0, 0.0 );
    glClearDepth( 1.0 );
-@@ -697,7 +766,11 @@ end;
+@@ -697,7 +779,11 @@ end;
  
  procedure TSDLIODriver.Sleep ( Milliseconds : DWord ) ;
  begin
@@ -2640,10 +2674,17 @@ index 953c172..aa540d4 100644
    SDL_PumpEvents;
  end;
  
-@@ -773,15 +846,27 @@ procedure TSDLIODriver.PreUpdate;
+@@ -773,15 +859,48 @@ procedure TSDLIODriver.PreUpdate;
  begin
    if FOpenGL then
    begin
++    {$IFDEF VITA}
++    if FDeferClear then
++    begin
++      FClearPending := True;
++      Exit;
++    end;
++    {$ENDIF}
 +    {$IFDEF VITA_PROFILE}VProfBegin(VPROF_GL_CLEAR);{$ENDIF}
 +    {$IFDEF VITA}
 +    glBindFramebuffer( GL_FRAMEBUFFER, 0 );
@@ -2655,6 +2696,20 @@ index 953c172..aa540d4 100644
    end;
  end;
  
++{$IFDEF VITA}
++procedure TSDLIODriver.FlushClear;
++begin
++  if not FClearPending then Exit;
++  FClearPending := False;
++  {$IFDEF VITA_PROFILE}VProfBegin(VPROF_GL_CLEAR);{$ENDIF}
++  glBindFramebuffer( GL_FRAMEBUFFER, 0 );
++  glViewport( 0, 0, FSizeX, FSizeY );
++  glClearColor(0.0,0.0,0.0,1.0);
++  glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT);
++  {$IFDEF VITA_PROFILE}VProfEnd(VPROF_GL_CLEAR);{$ENDIF}
++end;
++{$ENDIF}
++
  procedure TSDLIODriver.PostUpdate;
  begin
    if FOpenGL then
@@ -2669,7 +2724,7 @@ index 953c172..aa540d4 100644
    else
      Assert( False, 'Non-OpenGL IODriver not implemented!' );
  //    SDL_Flip( SDL_GetVideoSurface() );
-@@ -793,31 +878,51 @@ begin
+@@ -793,31 +912,51 @@ begin
      SDL_SetEventFilter( nil, nil );
    ClearPadEventState;
    if FGamePadHandle <> nil then SDL_CloseGamepad( FGamePadHandle );
@@ -2721,7 +2776,7 @@ index 953c172..aa540d4 100644
  end;
  
  function TSDLIODriver.GetSizeX : DWord;
-@@ -922,17 +1027,27 @@ begin
+@@ -922,17 +1061,27 @@ begin
  end;
  
  procedure TSDLIODriver.ScanDisplayModes;
@@ -2751,7 +2806,7 @@ index 953c172..aa540d4 100644
    iCD := SDL_GetPrimaryDisplay();
    if iCD = 0 then
      raise EIOException.Create('No primary display: ' + SDL_GetError());
-@@ -962,6 +1077,7 @@ begin
+@@ -962,6 +1111,7 @@ begin
    end;
  
    SDL_free( iModes );
@@ -2760,10 +2815,45 @@ index 953c172..aa540d4 100644
  
  function TSDLIODriver.SetDisplayMode( aIndex : Integer ) : Boolean;
 diff --git a/src/vspriteengine.pas b/src/vspriteengine.pas
-index ce27719..6b10402 100644
+index ce27719..241711f 100644
 --- a/src/vspriteengine.pas
 +++ b/src/vspriteengine.pas
-@@ -157,6 +157,200 @@ VGL_TRANSITION_MASKS       = 6;
+@@ -91,6 +91,11 @@ TSpriteEngine = class
+   procedure SetScale( aScale : Byte );
+   procedure SetScale( aScale : Single );
+   procedure Draw;
++  {$IFDEF VITA}
++  // Bloom pre-pass: draws the queued sprites with emissive-only shaders into the
++  // bound target. The next Draw reuses the uploaded vertex buffers.
++  procedure DrawEmissive;
++  {$ENDIF}
+   procedure Update( aProjection : TMatrix44 );
+   procedure DrawSet( const aData : TSpriteDataSet );
+   function Add( aNormal, aCosplay, aEmissive, aOutline : TTexture; aOrder : Integer; aTransitions : Boolean = False ) : Integer;
+@@ -99,6 +104,7 @@ private
+   procedure SetTexture( aTextureID : DWord );
+   procedure UpdatePosition( aLocation : Integer );
+   procedure WarmUpDataSet( aData : TSpriteDataSet );
++  procedure SortLayers;
+ private
+ 
+   FVAO                : Cardinal;
+@@ -118,6 +124,14 @@ private
+   FLayers             : TSpriteDataSetArray;
+   FLayersSorted       : TSpriteDataSetArray;
+   FTZeroID            : DWord;
++  {$IFDEF VITA}
++  FEmissiveProgram            : TGLProgram;
++  FTransitionEmissiveProgram  : TGLProgram;
++  FEmissiveUniforms           : TSpriteProgramUniforms;
++  FTransitionEmissiveUniforms : TSpriteProgramUniforms;
++  FTransitionEmissiveTexUnit  : Integer;
++  FPreUploaded                : Boolean;
++  {$ENDIF}
+ public
+   property Scale     : Single read FScale;
+   property Grid      : TVec2i read FGrid;
+@@ -157,6 +171,235 @@ VGL_TRANSITION_MASKS       = 6;
  VGL_TRANSITION_TINTS       = 7;
  VGL_TRANSITION_EMISSIONS   = 11;
  
@@ -2881,7 +2971,7 @@ index ce27719..6b10402 100644
 +'  gl_Position   = mul(float4(uposition + position, 1.0), utransform);'+#10+
 +'}'+#10;
 +
-+VSpriteTransitionFragmentShader : Ansistring =
++VSpriteTransitionFragmentBody =
 +'uniform sampler2D unormal   : TEXUNIT0;'+#10+
 +'uniform sampler2D ucosplay  : TEXUNIT1;'+#10+
 +'uniform sampler2D uemissive : TEXUNIT2;'+#10+
@@ -2958,13 +3048,48 @@ index ce27719..6b10402 100644
 +'  }'+#10+
 +'  float2 uv = sel_origin + frac(v_src_pivot.xy / utile_size) * utex_unit;'+#10+
 +'  half emissive;'+#10+
-+'  return shade_sprite(uv, v_color, sel_color, sel_emissive, emissive);'+#10+
++'  half4 color = shade_sprite(uv, v_color, sel_color, sel_emissive, emissive);'+#10;
++
++VSpriteTransitionFragmentShader : Ansistring =
++VSpriteTransitionFragmentBody+
++'  return color;'+#10+
++'}'+#10;
++
++// Bloom pre-pass: the emission desktop DRL writes to its second color attachment.
++// Transparent pixels are discarded by shade_sprite; opaque non-emissive pixels
++// output black and still write depth, so walls and beings occlude the glow.
++VSpriteEmissiveFragmentShader : Ansistring =
++'uniform sampler2D unormal   : TEXUNIT0;'+#10+
++'uniform sampler2D ucosplay  : TEXUNIT1;'+#10+
++'uniform sampler2D uemissive : TEXUNIT2;'+#10+
++'uniform sampler2D uoutline  : TEXUNIT3;'+#10+
++VSpriteShadingFunctions+
++'half4 main('+#10+
++'  float2 otexcoord       : TEXCOORD0,'+#10+
++'  half4  ocolor          : TEXCOORD1,'+#10+
++'  half4  ocos_color      : TEXCOORD2,'+#10+
++'  half4  oglow_color     : TEXCOORD3,'+#10+
++'  half4  oemissive_color : TEXCOORD4'+#10+
++') : COLOR {'+#10+
++'  half emissive;'+#10+
++'  half4 color = shade_sprite(otexcoord, ocolor, ocos_color, oemissive_color, emissive);'+#10+
++'  half3 glow = color.xyz * (emissive * oemissive_color.w);'+#10+
++'  if ( oglow_color.w > 0.0h && emissive == 0.0h ) {'+#10+
++'    half outline = (half)tex2D(uoutline, otexcoord).x;'+#10+
++'    if ( outline > 0.0h ) glow = oglow_color.xyz;'+#10+
++'  }'+#10+
++'  return half4(glow, 1.0h);'+#10+
++'}'+#10;
++
++VSpriteTransitionEmissiveFragmentShader : Ansistring =
++VSpriteTransitionFragmentBody+
++'  return half4(color.xyz * (emissive * sel_emissive.w), 1.0h);'+#10+
 +'}'+#10;
 +{$ELSE}
  // Both material-selection paths use the same tint, light and emission rules.
  VSpriteShadingFunctions =
  'vec4 shade_sprite(vec2 uv, vec4 light, vec4 tint_color, vec4 emission_color, out float emissive) {'+#10+
-@@ -304,6 +498,7 @@ VSpriteShadingFunctions+
+@@ -304,6 +547,7 @@ VSpriteShadingFunctions+
  '  frag_color = color;'+#10+
  '  emissive_color = sprite_emission(color, emissive, oemissions[selected].w);'+#10+
  '}'+#10;
@@ -2972,7 +3097,20 @@ index ce27719..6b10402 100644
  {$POP}
  
  { TSpriteTransitionMaterial }
-@@ -665,8 +860,12 @@ begin
+@@ -642,6 +886,12 @@ begin
+       glUniformMatrix4fv( FSpriteUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
+       FTransitionProgram.Bind;
+       glUniformMatrix4fv( FTransitionUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
++      {$IFDEF VITA}
++      FEmissiveProgram.Bind;
++      glUniformMatrix4fv( FEmissiveUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
++      FTransitionEmissiveProgram.Bind;
++      glUniformMatrix4fv( FTransitionEmissiveUniforms.Transform, 1, GL_FALSE, @FProjection[0] );
++      {$ENDIF}
+       FTransitionProgram.UnBind;
+       Exit;
+     end;
+@@ -665,8 +915,12 @@ begin
    glActiveTexture( GL_TEXTURE0 );
  
    glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
@@ -2985,7 +3123,38 @@ index ce27719..6b10402 100644
  
    if (not aData.FData.Empty) or ((aData.FTransitions <> nil) and (not aData.FTransitions.Empty)) then
    begin
-@@ -738,8 +937,36 @@ begin
+@@ -681,6 +935,9 @@ begin
+     if not aData.FData.Empty then
+     begin
+       FProgram.Bind;
++      {$IFDEF VITA}
++      if not FPreUploaded then
++      {$ENDIF}
+       aData.FData.Update;
+       aData.FData.Draw;
+       aData.FData.Clear;
+@@ -691,6 +948,9 @@ begin
+       FTransitionProgram.Bind;
+       UpdatePosition( FTransitionUniforms.Position );
+       glUniform2f( FTransitionTexUnit, aData.FTexUnit.X, aData.FTexUnit.Y );
++      {$IFDEF VITA}
++      if not FPreUploaded then
++      {$ENDIF}
+       aData.FTransitions.Update;
+       aData.FTransitions.Draw;
+       aData.FTransitions.Clear;
+@@ -724,6 +984,10 @@ begin
+   glDeleteVertexArrays(1, @FVAO);
+   FreeAndNil( FTransitionProgram );
+   FreeAndNil( FProgram );
++  {$IFDEF VITA}
++  FreeAndNil( FTransitionEmissiveProgram );
++  FreeAndNil( FEmissiveProgram );
++  {$ENDIF}
+   FreeAndNil( FLayers );
+   FreeAndNil( FLayersSorted );
+ end;
+@@ -738,8 +1002,78 @@ begin
    FCurrentTexture    := 0;
    FLayersDirty       := True;
  
@@ -3015,6 +3184,48 @@ index ce27719..6b10402 100644
 +    GLAttribBind( VGL_TRANSITION_EMISSIONS + 2, 'emissive2' ),
 +    GLAttribBind( VGL_TRANSITION_EMISSIONS + 3, 'emissive3' )
 +  ] );
++  FEmissiveProgram := TGLProgram.Create( VSpriteVertexShader, VSpriteEmissiveFragmentShader, [
++    GLAttribBind( VGL_POSITION_LOCATION, 'position' ),
++    GLAttribBind( VGL_TEXCOORD_LOCATION, 'texcoord' ),
++    GLAttribBind( VGL_COLOR_LOCATION,    'color' ),
++    GLAttribBind( VGL_COLOR2_LOCATION,   'cos_color' ),
++    GLAttribBind( VGL_COLOR3_LOCATION,   'glow_color' ),
++    GLAttribBind( VGL_COLOR4_LOCATION,   'emissive_color' )
++  ] );
++  FTransitionEmissiveProgram := TGLProgram.Create( VSpriteTransitionVertexShader, VSpriteTransitionEmissiveFragmentShader, [
++    GLAttribBind( VGL_POSITION_LOCATION,       'position' ),
++    GLAttribBind( VGL_TEXCOORD_LOCATION,       'source_position' ),
++    GLAttribBind( VGL_TRANSITION_LIGHT,        'color' ),
++    GLAttribBind( VGL_TRANSITION_PIVOT_WIDTH,  'pivot_width' ),
++    GLAttribBind( VGL_TRANSITION_ORIGINS01,    'origins01' ),
++    GLAttribBind( VGL_TRANSITION_ORIGINS23,    'origins23' ),
++    GLAttribBind( VGL_TRANSITION_MASKS,        'masks' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 0,    'color0' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 1,    'color1' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 2,    'color2' ),
++    GLAttribBind( VGL_TRANSITION_TINTS + 3,    'color3' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 0, 'emissive0' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 1, 'emissive1' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 2, 'emissive2' ),
++    GLAttribBind( VGL_TRANSITION_EMISSIONS + 3, 'emissive3' )
++  ] );
++  FEmissiveUniforms.Transform := FEmissiveProgram.GetUniformLocation( 'utransform' );
++  FEmissiveUniforms.Position := FEmissiveProgram.GetUniformLocation( 'uposition' );
++  FTransitionEmissiveUniforms.Transform := FTransitionEmissiveProgram.GetUniformLocation( 'utransform' );
++  FTransitionEmissiveUniforms.Position := FTransitionEmissiveProgram.GetUniformLocation( 'uposition' );
++  FTransitionEmissiveTexUnit := FTransitionEmissiveProgram.GetUniformLocation( 'utex_unit' );
++  FEmissiveProgram.Bind;
++  FEmissiveProgram.SetUniformi( 'unormal', 0 );
++  FEmissiveProgram.SetUniformi( 'ucosplay', 1 );
++  FEmissiveProgram.SetUniformi( 'uemissive', 2 );
++  FEmissiveProgram.SetUniformi( 'uoutline', 3 );
++  FTransitionEmissiveProgram.Bind;
++  FTransitionEmissiveProgram.SetUniformi( 'unormal', 0 );
++  FTransitionEmissiveProgram.SetUniformi( 'ucosplay', 1 );
++  FTransitionEmissiveProgram.SetUniformi( 'uemissive', 2 );
++  FTransitionEmissiveProgram.SetUniformf( 'utile_size', FTileSize.X, FTileSize.Y );
++  FTransitionEmissiveProgram.UnBind;
++  FPreUploaded := False;
 +  {$ELSE}
    FProgram := TGLProgram.Create( VSpriteVertexShader, VSpriteFragmentShader );
    FTransitionProgram := TGLProgram.Create( VSpriteTransitionVertexShader, VSpriteTransitionFragmentShader );
@@ -3022,7 +3233,7 @@ index ce27719..6b10402 100644
    FSpriteUniforms.Transform := FProgram.GetUniformLocation( 'utransform' );
    FSpriteUniforms.Position := FProgram.GetUniformLocation( 'uposition' );
    FTransitionUniforms.Transform := FTransitionProgram.GetUniformLocation( 'utransform' );
-@@ -822,6 +1049,11 @@ begin
+@@ -822,6 +1156,11 @@ begin
  end;
  
  procedure TSpriteEngine.WarmUp( const aTargets : array of TGLFramebuffer );
@@ -3034,7 +3245,7 @@ index ce27719..6b10402 100644
  var iProjection      : TMatrix44;
      iPosition        : TVec2i;
      iData            : TSpriteDataSet;
-@@ -931,6 +1163,7 @@ begin
+@@ -931,6 +1270,7 @@ begin
      glDepthMask( iDepthMask );
    end;
  end;
@@ -3042,6 +3253,94 @@ index ce27719..6b10402 100644
  
  procedure TSpriteEngine.SetScale( aScale : Byte );
  begin
+@@ -966,7 +1306,7 @@ begin
+   Exit( aLayerA.Order - aLayerB.Order );
+ end;
+ 
+-procedure TSpriteEngine.Draw;
++procedure TSpriteEngine.SortLayers;
+ var iSet : TSpriteDataSet;
+ begin
+   if FLayersDirty then
+@@ -977,15 +1317,78 @@ begin
+     FLayersSorted.Sort( @SpriteEngineLayerSort );
+     FLayersDirty := False;
+   end;
++end;
++
++procedure TSpriteEngine.Draw;
++var iSet : TSpriteDataSet;
++begin
++  SortLayers;
+ 
+   FCurrentTexture := 0;
+   FProgram.Bind;
+   UpdatePosition( FSpriteUniforms.Position );
+   for iSet in FLayersSorted do
+     DrawSet( iSet );
++  {$IFDEF VITA}
++  FPreUploaded := False;
++  {$ENDIF}
++
++  glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
++end;
+ 
++{$IFDEF VITA}
++procedure TSpriteEngine.DrawEmissive;
++var iSet      : TSpriteDataSet;
++    iHasData  : Boolean;
++    iHasTrans : Boolean;
++begin
++  SortLayers;
++  glDisable( GL_BLEND );
++  FEmissiveProgram.Bind;
++  UpdatePosition( FEmissiveUniforms.Position );
++  FTransitionEmissiveProgram.Bind;
++  UpdatePosition( FTransitionEmissiveUniforms.Position );
++  for iSet in FLayersSorted do
++  begin
++    iHasData  := not iSet.FData.Empty;
++    iHasTrans := ( iSet.FTransitions <> nil ) and ( not iSet.FTransitions.Empty );
++    if not ( iHasData or iHasTrans ) then Continue;
++    glActiveTexture( GL_TEXTURE0 );
++    SetTexture( iSet.TNormalID );
++    glActiveTexture( GL_TEXTURE1 );
++    SetTexture( iSet.TCosplayID );
++    glActiveTexture( GL_TEXTURE2 );
++    SetTexture( iSet.TEmissiveID );
++    glActiveTexture( GL_TEXTURE3 );
++    SetTexture( iSet.TOutlineID );
++    if iHasData then
++    begin
++      FEmissiveProgram.Bind;
++      iSet.FData.Update;
++      iSet.FData.Draw;
++    end;
++    if iHasTrans then
++    begin
++      FTransitionEmissiveProgram.Bind;
++      glUniform2f( FTransitionEmissiveTexUnit, iSet.FTexUnit.X, iSet.FTexUnit.Y );
++      iSet.FTransitions.Update;
++      iSet.FTransitions.Draw;
++    end;
++  end;
++  glActiveTexture( GL_TEXTURE3 );
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  glActiveTexture( GL_TEXTURE2 );
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  glActiveTexture( GL_TEXTURE1 );
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  glActiveTexture( GL_TEXTURE0 );
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  FTransitionEmissiveProgram.UnBind;
++  FPreUploaded := True;
++  glEnable( GL_BLEND );
+   glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+ end;
++{$ENDIF}
+ 
+ { TGLTexturedColored4Quads }
+ 
 diff --git a/src/vstoreinterface.pas b/src/vstoreinterface.pas
 index ad52de6..d6ac915 100644
 --- a/src/vstoreinterface.pas

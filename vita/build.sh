@@ -212,6 +212,7 @@ arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitaboot.o vitaboot.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitatrophy.o vitatrophy.c
 arm-vita-eabi-gcc -c -O2 -Wall -DVITA_APP_VER="\"$APP_VER\"" -DVITA_GIT_HASH="\"$GIT_HASH\"" -o out/vitalog.o vitalog.c
 arm-vita-eabi-gcc -c -O2 -Wall -o out/vitaperf.o vitaperf.c
+arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitatouch.o vitatouch.c
 if [ "$PROFILE" = "1" ]; then
   arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/vitaprof.o vitaprof.c
 fi
@@ -219,7 +220,7 @@ fi
 echo "=== Linking drl.elf (MODE=$MODE, PROFILE=$PROFILE) ==="
 RTL_OBJS="$(ls $RTL/rtl/*.o | grep -v allwinner_a20) $(ls $RTL/rtl-extra/*.o 2>/dev/null || true)"
 arm-vita-eabi-gcc -Wl,-q -Wl,--gc-sections -Wl,--defsym=__sce_headroom=0x10000 -o out/drl.elf \
-  out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o out/vitatrophy.o out/vitalog.o out/vitaperf.o $PROF_OBJ \
+  out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o out/vitatrophy.o out/vitalog.o out/vitaperf.o out/vitatouch.o $PROF_OBJ \
   out/u/*.o \
   $RTL_OBJS \
   "$LUA_DIR/liblua5.1.a" \

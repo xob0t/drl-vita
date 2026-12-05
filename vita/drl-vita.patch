@@ -31,8 +31,30 @@ index 2b85aade..f61a4f62 100644
    SysUtils,
    {$IFDEF HEAPTRACE}heaptrc,{$ENDIF}
    vapp, drlapplication;
+diff --git a/src/drlanimation.pas b/src/drlanimation.pas
+index f8d90a35..f80b5654 100644
+--- a/src/drlanimation.pas
++++ b/src/drlanimation.pas
+@@ -698,7 +698,7 @@ constructor TGFXScreenMoveAnimation.Create( aSpriteMap : TSpriteMap; aDuration :
+ begin
+   inherited Create( aSpriteMap, aDuration, 0, 0 );
+   FSource   := FSpriteMap.Shift;
+-  FDest     := FSpriteMap.ShiftValue(aTo);
++  FDest     := FSpriteMap.{$IFDEF VITA}CameraShift{$ELSE}ShiftValue{$ENDIF}(aTo);
+   FDuration := Max( FDuration, Round( Sqrt( FSource.Distance( FDest ) ) ) );
+   CCurrent  := Self;
+ end;
+@@ -708,7 +708,7 @@ begin
+   if CCurrent = nil then Exit( False );
+   CCurrent.OnUpdate( 0 );
+   CCurrent.FSource   := CCurrent.FSpriteMap.NewShift;
+-  CCurrent.FDest     := CCurrent.FSpriteMap.ShiftValue( aTo );
++  CCurrent.FDest     := CCurrent.FSpriteMap.{$IFDEF VITA}CameraShift{$ELSE}ShiftValue{$ENDIF}( aTo );
+   CCurrent.FTime     := 0;
+   CCurrent.FDuration := Max( aDuration, Round( Sqrt( CCurrent.FSource.Distance( CCurrent.FDest ) ) ) );;
+   Exit( True );
 diff --git a/src/drlapplication.pas b/src/drlapplication.pas
-index 1589eb2b..8e4136cd 100644
+index 1589eb2b..2a887ae9 100644
 --- a/src/drlapplication.pas
 +++ b/src/drlapplication.pas
 @@ -99,7 +99,7 @@ implementation
@@ -44,7 +66,21 @@ index 1589eb2b..8e4136cd 100644
  
  type TDRLConfigurationState = class( TDRLConfiguration )
    private
-@@ -289,6 +289,7 @@ begin
+@@ -180,7 +180,12 @@ end;
+ function TDRLRuntime.CreateIO : TIORL;
+ begin
+   if GraphicsVersion then
+-    Result := TDRLGFXIO.Create( Self.Configuration as TDRLConfiguration, Config )
++  begin
++    Result := TDRLGFXIO.Create( Self.Configuration as TDRLConfiguration, Config );
++    {$IFDEF VITA}
++    TDRLGFXIO( Result ).SettingsPath := Paths.SettingsPath;
++    {$ENDIF}
++  end
+   else
+     Result := TDRLTextIO.Create( Self.Configuration as TDRLConfiguration, Config );
+ end;
+@@ -289,6 +294,7 @@ begin
    IO.LoadStart;
    FDataLoaded := True;
    IO.Configure(Config, True);
@@ -52,7 +88,7 @@ index 1589eb2b..8e4136cd 100644
    FSessionHooks := [];
    FHelp := THelp.Create;
    Result := True;
-@@ -298,6 +299,7 @@ end;
+@@ -298,6 +304,7 @@ end;
  // presentation data and attach the initial level.
  procedure TDRLRuntime.InitializeGameData;
  begin
@@ -60,7 +96,7 @@ index 1589eb2b..8e4136cd 100644
    FSession.Context.BindLua( FLua );
    TDRLLua( FLua ).BindNodeContext( FSession.Context );
    FData.RegisterLuaAPI( FLua );
-@@ -307,7 +309,9 @@ begin
+@@ -307,7 +314,9 @@ begin
    // Natives register before scripts run: the core module guards globals.
    FHOF := THOF.Create( FLua, Paths );
    FHOF.RegisterLuaAPI( FLua );
@@ -70,7 +106,7 @@ index 1589eb2b..8e4136cd 100644
    FData.LoadRules( FLua );
    if GodMode then RegisterDebugConsole( VKEY_F1 );
    FLua.CallDefaultResult := True;
-@@ -315,15 +319,18 @@ begin
+@@ -315,15 +324,18 @@ begin
    SafeCallModuleHook(Hook_OnLoad, []);
    IO.Reconfigure(Config);
    IO.PrepareGraphics;
@@ -89,7 +125,7 @@ index 1589eb2b..8e4136cd 100644
  end;
  
  // One loaded generation can serve one or more playthrough sessions.
-@@ -439,6 +446,7 @@ end;
+@@ -439,6 +451,7 @@ end;
  
  procedure TDRLApplication.BeforeConfiguration( var aPaths : TGamePaths );
  begin
@@ -97,7 +133,7 @@ index 1589eb2b..8e4136cd 100644
    {$IFDEF WINDOWS}
    ConsoleTitle := Self.Title;
    SetConsoleTitle(PChar(ConsoleTitle));
-@@ -457,6 +465,15 @@ begin
+@@ -457,6 +470,15 @@ begin
    ForceWindowed := HasOption('windowed');
    ForceGraphics := HasOption('graphics');
    ForceConsole  := HasOption('console');
@@ -113,7 +149,7 @@ index 1589eb2b..8e4136cd 100644
  
    if ForceGraphics then GraphicsVersion := True;
    if ForceConsole then GraphicsVersion := False;
-@@ -488,6 +505,10 @@ procedure TDRLApplication.ApplyOptions;
+@@ -488,6 +510,10 @@ procedure TDRLApplication.ApplyOptions;
  begin
    if HasOption('name') then
      ForcePlayerName := GetOptionValue('name');
@@ -124,7 +160,7 @@ index 1589eb2b..8e4136cd 100644
    if HasOption('module') then
      FCoreModuleID := GetOptionValue('module');
    if HasOption('modules-file') then
-@@ -498,8 +519,12 @@ end;
+@@ -498,8 +524,12 @@ end;
  
  procedure TDRLApplication.BeforeDiagnostics;
  begin
@@ -341,6 +377,31 @@ index 4267ddd1..4af03e25 100644
  
    FIO.FadeReset;
  
+diff --git a/src/drlconfiguration.pas b/src/drlconfiguration.pas
+index 2540be3f..17ddb4b7 100644
+--- a/src/drlconfiguration.pas
++++ b/src/drlconfiguration.pas
+@@ -120,9 +120,20 @@ begin
+     .SetDescription('Setting to {!Disabled} will disable pulsing blood vignette.')
+     ;
+   iGroup.AddToggle( 'glow_fx', True )
++    {$IFDEF VITA}
++    .SetName('Bloom')
++    .SetDescription('Enable soft emissive glow on fire, lava, plasma and lights.')
++    {$ELSE}
+     .SetName('Emissive glow')
+     .SetDescription('Setting to {!Disabled} will disable glow FX and improve performance.')
++    {$ENDIF}
+     ;
++  {$IFDEF VITA}
++  iGroup.AddToggle( 'relative_camera', True )
++    .SetName('Relative camera')
++    .SetDescription('Keep Right Stick camera pan offset when moving. Press {!L+R+Cross} to re-center.')
++    ;
++  {$ENDIF}
+   iGroup.AddToggle( 'fade_fx', True )
+     .SetName('Fading effects')
+     .SetDescription('Setting to {!Disabled} will disable on level change/exit fading.')
 diff --git a/src/drlcontrollerbindings.pas b/src/drlcontrollerbindings.pas
 index 8e0c9b6f..b8024b2d 100644
 --- a/src/drlcontrollerbindings.pas
@@ -365,19 +426,56 @@ index 8e0c9b6f..b8024b2d 100644
  
  function IsControllerButton( aButton : TIOPadButton ) : Boolean;
 diff --git a/src/drlgfxio.pas b/src/drlgfxio.pas
-index 6b82f789..deee849c 100644
+index 6b82f789..1422d604 100644
 --- a/src/drlgfxio.pas
 +++ b/src/drlgfxio.pas
-@@ -158,7 +158,7 @@ uses {$IFDEF WINDOWS}windows,{$ENDIF}
+@@ -64,6 +64,12 @@ type
+     procedure SetAutoTarget( aTarget : TCoord2D ); override;
+     procedure Focus( aCoord : TCoord2D ); override;
+     procedure ResetCamera( aCoord : TCoord2D );
++    {$IFDEF VITA}
++    // Gameplay-only quick zoom through tile_multi 1..4 (x1, x1.5, x2, x3), saved to settings.lua.
++    procedure StepTileZoom( aDelta : Integer );
++    // Drops the relative camera offset and glides back to the player.
++    procedure RecenterCamera;
++    {$ENDIF}
+     procedure FinishTargeting; override;
+     procedure SetLookTarget( aTarget : TCoord2D ); override;
+     procedure ToggleGrid; override;
+@@ -139,7 +145,18 @@ type
+ 
+     FConsoleSizeX : Integer;
+     FConsoleSizeY : Integer;
++    {$IFDEF VITA}
++    FSettingsPath : AnsiString;
++    {$ENDIF}
++  private
++    {$IFDEF VITA}
++    function InGameplay : Boolean;
++    {$ENDIF}
+   public
++    {$IFDEF VITA}
++    // Where StepTileZoom saves the user settings; set by the runtime.
++    property SettingsPath : AnsiString read FSettingsPath write FSettingsPath;
++    {$ENDIF}
+     property QuadSheet   : TGLQuadList read FQuadSheet;
+     property TextSheet   : TGLQuadList read FTextSheet;
+     property PostSheet   : TGLQuadList read FPostSheet;
+@@ -158,7 +175,12 @@ uses {$IFDEF WINDOWS}windows,{$ENDIF}
       vdebug, vlog, vmath, vgl3library, vuid, vvision, vrandom, vlualibrary, vluagamestack,
       vglimage, vsdlio, vcolor, vglconsole, vioconsole,
       vtig, vtigstyle, vtigio,
 -     dfitem, drlcontrollerbindings;
 +     dfitem, drlcontrollerbindings{$IFDEF VITA_PROFILE}, vitaprof{$ENDIF};
++
++{$IFDEF VITA}
++// vitatouch.c: +1/-1 per 150-unit two-finger pinch step on the front touchscreen.
++function vita_touch_pinch_step : LongInt; cdecl; external name 'vita_touch_pinch_step';
++{$ENDIF}
  
  
  procedure TDRLGFXIO.RecalculateScaling( aInitialize : Boolean );
-@@ -189,9 +189,13 @@ begin
+@@ -189,9 +211,13 @@ begin
          else FFontMult := 1;
    end;
    if FTileMult  = 0 then
@@ -391,7 +489,16 @@ index 6b82f789..deee849c 100644
    if FMiniScale = 0 then
    begin
      FMiniScale := iWidth div 220;
-@@ -242,6 +246,13 @@ begin
+@@ -217,7 +243,7 @@ begin
+ 
+   FSpriteMap.Recalculate( FTileScale, FFontMult, FScaledScreen );
+   if Player <> nil then
+-    FSpriteMap.NewShift := FSpriteMap.ShiftValue( Player.Position );
++    FSpriteMap.NewShift := FSpriteMap.{$IFDEF VITA}CameraShift{$ELSE}ShiftValue{$ENDIF}( Player.Position );
+ 
+   if FFontMult <> iOldFontMult then
+   begin
+@@ -242,6 +268,13 @@ begin
      Logger.AddSink( TConsoleLogSink.Create( LOGDEBUG, True ) );
    end;
    {$ENDIF}
@@ -405,7 +512,7 @@ index 6b82f789..deee849c 100644
    FFullscreen := aSettings.GetBoolean( 'fullscreen' );
    if ForceWindowed then FFullscreen := False;
    iWidth      := aSettings.GetInteger( 'screen_width' );
-@@ -249,6 +260,7 @@ begin
+@@ -249,6 +282,7 @@ begin
  
    iSDLFlags := [ SDLIO_OpenGL ];
    if FFullscreen then Include( iSDLFlags, SDLIO_Fullscreen );
@@ -413,16 +520,21 @@ index 6b82f789..deee849c 100644
    FIODriver := TSDLIODriver.Create( iWidth, iHeight, 32, iSDLFlags );
  
    begin
-@@ -274,7 +286,7 @@ begin
+@@ -274,7 +308,12 @@ begin
    inherited Create( aSettings, aConfig );
    FParticleEngine := TParticleEngine.Create( VisualRNG );
    FSpriteMap.Glow := FSettings.Glow;
 -  TSDLIODriver( FIODriver ).MouseSupport := FSettings.Mouse;
 +  TSDLIODriver( FIODriver ).MouseSupport := {$IFDEF VITA}False{$ELSE}FSettings.Mouse{$ENDIF};
++  {$IFDEF VITA}
++  // Update clears FBO 0 itself, after the offscreen bloom passes.
++  TSDLIODriver( FIODriver ).DeferClear := True;
++  FSpriteMap.RelativeCamera := FUserConfig.GetBoolean( 'relative_camera' );
++  {$ENDIF}
  end;
  
  procedure TDRLGFXIO.PrepareGraphics;
-@@ -399,7 +411,7 @@ var iImage       : TImage;
+@@ -399,7 +438,7 @@ var iImage       : TImage;
  begin
    iImage := LoadImage( 'font.dat' );
    iImage.SubstituteColor( ColorBlack, ColorZero );
@@ -431,7 +543,7 @@ index 6b82f789..deee849c 100644
    FTextures[ iFontTexture ].Image.SubstituteColor( ColorBlack, ColorZero );
    FTextures[ iFontTexture ].Upload;
    Exit( TBitmapFont.CreateFromGrid( iFontTexture, 32, 256-32, 32 ) );
-@@ -417,7 +429,7 @@ var iCoreData   : TVDataFile;
+@@ -417,7 +456,7 @@ var iCoreData   : TVDataFile;
      iReadRaw    : Boolean;
      iModule     : TDRLModule;
  begin
@@ -440,7 +552,7 @@ index 6b82f789..deee849c 100644
    iModule     := aCoreModule;
    iReadRaw    := not iModule.Path.EndsWith('.wad');
    if iReadRaw then
-@@ -444,7 +456,7 @@ begin
+@@ -444,7 +483,7 @@ begin
      FreeAndNil( iStream );
      FreeAndNil( iCoreData );
    end;
@@ -449,7 +561,7 @@ index 6b82f789..deee849c 100644
    FTextures[ iFontTexture ].Image.SubstituteColor( ColorBlack, ColorZero );
    FTextures[ iFontTexture ].Upload;
  
-@@ -469,18 +481,25 @@ begin
+@@ -469,18 +508,29 @@ begin
  end;
  
  procedure TDRLGFXIO.DoReconfigure( aConfig : TLuaConfig );
@@ -462,6 +574,10 @@ index 6b82f789..deee849c 100644
  begin
    FadeReset;
    FSpriteMap.Glow := FSettings.Glow;
++  {$IFDEF VITA}
++  FSpriteMap.RelativeCamera := FUserConfig.GetBoolean( 'relative_camera' );
++  if not FSpriteMap.RelativeCamera then FSpriteMap.CameraOffset := Vec2i( 0, 0 );
++  {$ENDIF}
 +  {$IFNDEF VITA}
    iWidth  := FUserConfig.GetInteger('screen_width');
    iHeight := FUserConfig.GetInteger('screen_height');
@@ -476,7 +592,7 @@ index 6b82f789..deee849c 100644
    if ( ( iWidth > 0 ) and ( iWidth <> FIODriver.GetSizeX ) ) or
       ( ( iHeight > 0 ) and ( iHeight <> FIODriver.GetSizeY ) ) or
       ( ( not ForceWindowed) and  ( FUserConfig.GetBoolean('fullscreen') <> FFullscreen ) ) then
-@@ -490,11 +509,18 @@ begin
+@@ -490,11 +540,18 @@ begin
    end
    else
      RecalculateScaling( False );
@@ -495,7 +611,97 @@ index 6b82f789..deee849c 100644
  
    inherited DoReconfigure( aConfig );
  end;
-@@ -957,7 +983,9 @@ begin
+@@ -779,14 +836,52 @@ begin
+   FMouseLock := True;
+   FGPRight.Init;
+   FGPCamera := 0.0;
++  {$IFDEF VITA}
++  FSpriteMap.CameraOffset := Vec2i( 0, 0 );
++  {$ENDIF}
+   FSpriteMap.NewShift := FSpriteMap.ShiftValue( aCoord );
+ end;
+ 
++{$IFDEF VITA}
++function TDRLGFXIO.InGameplay : Boolean;
++begin
++  Exit( ( FRunStatus <> nil ) and ( FRunStatus.State = DSPlaying ) and ( FLevel <> nil )
++    and ( Player <> nil ) and ( not isModal ) );
++end;
++
++procedure TDRLGFXIO.RecenterCamera;
++begin
++  if not InGameplay then Exit;
++  FSpriteMap.CameraOffset := Vec2i( 0, 0 );
++  addScreenMoveAnimation( 200, Player.Position );
++end;
++
++procedure TDRLGFXIO.StepTileZoom( aDelta : Integer );
++const ZoomNames : array[1..5] of AnsiString = ( 'x1', 'x1.5', 'x2', 'x3', 'x4' );
++var iOld, iNew : Integer;
++    iStart     : DWord;
++begin
++  if not InGameplay then Exit;
++  iOld := FTileMult;
++  if ( iOld < 1 ) or ( iOld > 5 ) then Exit;
++  iNew := iOld + aDelta;
++  if iNew > 4 then iNew := Max( iOld, 4 );
++  if iNew < 1 then iNew := 1;
++  if iNew = iOld then Exit;
++  FUserConfig.AccessInteger( 'tile_multi' )^ := iNew;
++  RecalculateScaling( False );
++  iStart := FIODriver.GetMs;
++  if FSettingsPath <> '' then FUserConfig.Write( FSettingsPath );
++  Log( 'Vita: tile zoom %s -> %s (settings saved in %d ms)',
++    [ ZoomNames[iOld], ZoomNames[iNew], FIODriver.GetMs - iStart ] );
++end;
++{$ENDIF}
++
+ procedure TDRLGFXIO.FinishTargeting;
+ begin
+   inherited FinishTargeting;
+   FSpriteMap.ClearTarget;
+-  FSpriteMap.NewShift := FSpriteMap.ShiftValue( Player.Position );
++  FSpriteMap.NewShift := FSpriteMap.{$IFDEF VITA}CameraShift{$ELSE}ShiftValue{$ENDIF}( Player.Position );
+ end;
+ 
+ procedure TDRLGFXIO.SetLookTarget( aTarget : TCoord2D );
+@@ -893,8 +988,23 @@ var iMousePoint : TIOPoint;
+     iDrawLevel  : Boolean;
+     iBloodValue : Single;
+     iBloodTarget: Single;
++    {$IFDEF VITA}
++    iPinch      : Integer;
++    {$ENDIF}
+ begin
+-  if not Assigned( FQuadRenderer ) then Exit;
++  if not Assigned( FQuadRenderer ) then
++  begin
++    {$IFDEF VITA}
++    TSDLIODriver( FIODriver ).FlushClear;
++    {$ENDIF}
++    Exit;
++  end;
++
++  {$IFDEF VITA}
++  // Polled every frame to keep the pinch anchor current; acts only in gameplay.
++  iPinch := vita_touch_pinch_step;
++  if iPinch <> 0 then StepTileZoom( iPinch );
++  {$ENDIF}
+ 
+   if (FMCursor <> nil) and FMCursor.Active and (FTime - FLastMouseTime > 3000) then
+   begin
+@@ -944,6 +1054,10 @@ begin
+   if (FTargeting or ( not isModal)) and (( FGPRight.X <> 0.0 ) or (FGPRight.Y <> 0.0 )) then
+   begin
+     FSpriteMap.NewShift := Clamp( FSpriteMap.Shift + vvector.Ceil( FGPRight.Scaled( aMSec ) ), FSpriteMap.MinShift, FSpriteMap.MaxShift );
++    {$IFDEF VITA}
++    if ( Player <> nil ) and FSpriteMap.RelativeCamera then
++      FSpriteMap.CameraOffset := FSpriteMap.NewShift - FSpriteMap.ShiftValue( Player.Position );
++    {$ENDIF}
+   end;
+ 
+   if (FTargeting or ( not isModal)) and (( FGPLeftDir.X <> 0 ) or (FGPLeftDir.Y <> 0 )) then
+@@ -957,7 +1071,9 @@ begin
    else
      FSpriteMap.Marker := NewCoord2D(-1,-1);
  
@@ -505,7 +711,17 @@ index 6b82f789..deee849c 100644
  
    iSizeY    := FIODriver.GetSizeY-2*FVPadding;
    iSizeX    := FIODriver.GetSizeX;
-@@ -977,12 +1005,18 @@ begin
+@@ -971,20 +1087,33 @@ begin
+ 
+   iDrawLevel := ( FRunStatus <> nil ) and ( FLevel <> nil )
+     and ( ( FRunStatus.State in [ DSPlaying, DSEnding, DSFinished ] ) or ( FFadeDirection < 0 ) );
++  {$IFDEF VITA}
++  // Level frames clear FBO 0 inside FSpriteMap.Draw, after the bloom passes.
++  if not iDrawLevel then TSDLIODriver( FIODriver ).FlushClear;
++  {$ENDIF}
+   if iDrawLevel then
+   begin
+     if FTIGConsoleView = nil then
         FConsole.HideCursor;
      //if not UI.AnimationsRunning then FSpriteMap.NewShift := FSpriteMap.ShiftValue( Player.Position );
  
@@ -523,8 +739,13 @@ index 6b82f789..deee849c 100644
 +    {$IFDEF VITA_PROFILE}VProfEnd(VPROF_SMAP_DRAW);{$ENDIF}
      glDisable( GL_DEPTH_TEST );
    end;
++  {$IFDEF VITA}
++  TSDLIODriver( FIODriver ).FlushClear;
++  {$ENDIF}
  
-@@ -1003,8 +1037,10 @@ begin
+   if FHudEnabled and ( FLevel <> nil ) then
+   begin
+@@ -1003,8 +1132,10 @@ begin
      QuadSheet.PushColoredQuad( TGLVec2i.Create( iP1.x, iP1.y ), TGLVec2i.Create( iP2.x, iP2.y ), TGLVec4f.Create( 0,0,0,0.8 ) );
    end;
  
@@ -535,7 +756,7 @@ index 6b82f789..deee849c 100644
    inherited Update( aMSec );
  
    if FSettings.BloodPulse then
-@@ -1056,9 +1092,19 @@ begin
+@@ -1056,9 +1187,19 @@ begin
        GLVec4f(0,0,0,Clampf( 1.0-FFadeAlpha, 0.0, 1.0 )), 16001 );
    end;
  
@@ -557,7 +778,7 @@ index 6b82f789..deee849c 100644
  end;
  
  procedure TDRLGFXIO.ResetVideoMode;
-@@ -1066,10 +1112,16 @@ var iSDLFlags   : TSDLIOFlags;
+@@ -1066,10 +1207,16 @@ var iSDLFlags   : TSDLIOFlags;
      iWidth      : Integer;
      iHeight     : Integer;
  begin
@@ -574,7 +795,13 @@ index 6b82f789..deee849c 100644
    TSDLIODriver(FIODriver).ResetVideoMode( iWidth, iHeight, 32, iSDLFlags );
    RecalculateScaling( True );
    CalculateConsoleParams;
-@@ -1084,9 +1136,13 @@ end;
+@@ -1079,14 +1226,18 @@ begin
+   DeviceChanged;
+   FSpriteMap.Recalculate( FTileScale, FFontMult, FScaledScreen );
+   if Player <> nil then
+-    FSpriteMap.NewShift := FSpriteMap.ShiftValue( Player.Position );
++    FSpriteMap.NewShift := FSpriteMap.{$IFDEF VITA}CameraShift{$ELSE}ShiftValue{$ENDIF}( Player.Position );
+ end;
  
  function TDRLGFXIO.FullScreenCallback ( aEvent : TIOEvent ) : Boolean;
  begin
@@ -588,8 +815,28 @@ index 6b82f789..deee849c 100644
  end;
  
  procedure TDRLGFXIO.CalculateConsoleParams;
-@@ -1153,7 +1209,11 @@ begin
+@@ -1151,9 +1302,31 @@ begin
+         end;
+   end;
  
++  {$IFDEF VITA}
++  // L+R chords: D-Up/D-Down zoom, Cross re-centers the camera. Consumed so they
++  // do not also fire quickslots, cursor moves or a turn.
++  if ( iEvent.EType = VEVENT_PADDOWN )
++    and ( iEvent.Pad.Button in [ VPAD_BUTTON_DPAD_UP, VPAD_BUTTON_DPAD_DOWN, VPAD_BUTTON_A ] )
++    and ControllerActionHeld( CONTROLLER_MODIFIER_RUN )
++    and ControllerActionHeld( CONTROLLER_MODIFIER_ALT )
++    and InGameplay then
++  begin
++    case iEvent.Pad.Button of
++      VPAD_BUTTON_DPAD_UP   : StepTileZoom( +1 );
++      VPAD_BUTTON_DPAD_DOWN : StepTileZoom( -1 );
++      VPAD_BUTTON_A         : RecenterCamera;
++    end;
++    Exit( True );
++  end;
++  {$ENDIF}
++
    if ( iEvent.EType = VEVENT_PADDOWN ) or ( iEvent.EType = VEVENT_PADUP ) then
    begin
 +    {$IFDEF VITA}
@@ -600,7 +847,7 @@ index 6b82f789..deee849c 100644
      case iEvent.Pad.Button of
        VPAD_BUTTON_DPAD_UP     : begin VTIG_GetIOState.EventState.SetState( VTIG_IE_1, iPhysicalLeftTrigger and iEvent.Pad.Pressed ); if iPhysicalLeftTrigger and iEvent.Pad.Pressed then Exit( isModal ) end;
        VPAD_BUTTON_DPAD_DOWN   : begin VTIG_GetIOState.EventState.SetState( VTIG_IE_4, iPhysicalLeftTrigger and iEvent.Pad.Pressed ); if iPhysicalLeftTrigger and iEvent.Pad.Pressed then Exit( isModal ) end;
-@@ -1338,7 +1398,7 @@ begin
+@@ -1338,7 +1511,7 @@ begin
    iRenderer := TGLConsoleRenderer.Create( FIODriver, ReadDefaultFont, 80, 25, 0, [VIO_CON_CURSOR, VIO_CON_BGCOLOR, VIO_CON_EXTCOLOR ] );
    iRenderer.SetPositionScale( (FIODriver.GetSizeX - 80*10*FFontMult) div 2, 0, FLineSpace, FFontMult );
    iRenderer.GlyphStretch := True;
@@ -851,7 +1098,7 @@ index 93f062aa..7a542e49 100644
          FState := PLAYERVIEW_DONE;
          Exit;
 diff --git a/src/drlspritemap.pas b/src/drlspritemap.pas
-index 86f2383e..f33364a1 100644
+index 86f2383e..e790c00f 100644
 --- a/src/drlspritemap.pas
 +++ b/src/drlspritemap.pas
 @@ -19,6 +19,10 @@ type TSpritePart = ( F, L, R, T, B, TL, TR, BL, BR,
@@ -912,7 +1159,15 @@ index 86f2383e..f33364a1 100644
  end;
  
  procedure TDRLSpriteMap.Recalculate( aTileScale : Single; aFontMult : Byte; aScaledScreen : TGLVec2i );
-@@ -157,7 +178,13 @@ end;
+@@ -153,11 +174,21 @@ begin
+     FMinShift.Y := FMinShift.Y - 18*aFontMult*2;
+     FMaxShift.Y := FMaxShift.Y + 18*aFontMult*3;
+   end;
++  {$IFDEF VITA}
++  FCameraPadTop    := 18*aFontMult*2;
++  FCameraPadBottom := 18*aFontMult*3;
++  {$ENDIF}
+ end;
  
  procedure TDRLSpriteMap.SetLevel( aLevel : TLevel );
  begin
@@ -927,7 +1182,7 @@ index 86f2383e..f33364a1 100644
    FLevel := aLevel;
  end;
  
-@@ -168,8 +195,22 @@ var iUIDs     : TUIDStore;
+@@ -168,8 +199,22 @@ var iUIDs     : TUIDStore;
      iMark     : TMarker;
      iTarget   : TBeing;
      iPosition : TVec2i;
@@ -950,7 +1205,7 @@ index 86f2383e..f33364a1 100644
    iUIDs := FLevel.Context.UIDs;
  
    // Technically this should smooth out fluids -_-
-@@ -180,10 +221,16 @@ begin
+@@ -180,10 +225,16 @@ begin
    FFluidX := 1-iShift;
    FFluidY := iShift;
    ApplyEffect;
@@ -967,7 +1222,7 @@ index 86f2383e..f33364a1 100644
  
    for iMark in FLevel.Markers.Data do
      if iMark.Target = 0 then
-@@ -667,12 +714,43 @@ procedure TDRLSpriteMap.PushSpriteTerrain( aCoord : TCoord2D; const aSprite : TS
+@@ -667,12 +718,43 @@ procedure TDRLSpriteMap.PushSpriteTerrain( aCoord : TCoord2D; const aSprite : TS
  var iColors   : TGLRawQColor;
      iPosition : TVec2i;
      iLayer    : TSpriteDataSet;
@@ -1011,7 +1266,19 @@ index 86f2383e..f33364a1 100644
  end;
  
  procedure TDRLSpriteMap.SetTarget( aTarget : TCoord2D; aColor : TColor; aSource : TBeing = nil );
-@@ -754,6 +832,38 @@ begin
+@@ -747,13 +829,50 @@ begin
+     StatusMagenta: FLutTexture := FTextures['lut_rage'].GLTexture;
+     else
+     begin
++      {$IFDEF VITA}
++      // Vita bloom composites additively onto FBO 0; no identity LUT pass needed.
++      FLutTexture := 0;
++      {$ELSE}
+       if FGlow
+         then FLutTexture := FTextures['lut_clear'].GLTexture
+         else FLutTexture := 0;
++      {$ENDIF}
+     end;
    end;
  end;
  
@@ -1050,7 +1317,7 @@ index 86f2383e..f33364a1 100644
  procedure TDRLSpriteMap.UpdateLightMap;
  var Y,X : DWord;
    function Get( X, Y : Byte ) : Byte;
-@@ -774,6 +884,7 @@ begin
+@@ -774,6 +893,7 @@ begin
          FLightMap[X,Y] := ( Get(X,Y) + Get(X,Y+1) + Get(X+1,Y) + Get(X+1,Y+1) ) div 4;
        end;
  end;
@@ -1058,7 +1325,7 @@ index 86f2383e..f33364a1 100644
  
  function TDRLSpriteMap.GetExploredTerrainCell( aCoord : TCoord2D ) : Byte;
  begin
-@@ -823,6 +934,25 @@ begin
+@@ -823,6 +943,25 @@ begin
    end;
  end;
  
@@ -1084,7 +1351,7 @@ index 86f2383e..f33364a1 100644
  function TDRLSpriteMap.PushFluidTerrain( aCoord : TCoord2D; const aSprite : TSprite; aZ : Integer ) : Boolean;
  const FluidMixWidth = 8.0;
  var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
-@@ -841,6 +971,12 @@ var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
+@@ -841,6 +980,12 @@ var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
      iX, iY     : Integer;
      iQX, iQY   : Integer;
      iQ, iSlot  : Integer;
@@ -1097,7 +1364,7 @@ index 86f2383e..f33364a1 100644
  
      function Material( const aSurface : TSprite ) : TSpriteTransitionMaterial;
      begin
-@@ -853,6 +989,35 @@ var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
+@@ -853,6 +998,35 @@ var iSurfaces  : array[0..2,0..2] of TSpriteTransitionMaterial;
  begin
    Result := False;
    iLayerID := aSprite.SpriteID[0] div 100000;
@@ -1133,7 +1400,7 @@ index 86f2383e..f33364a1 100644
    FillChar( iEligible, SizeOf( iEligible ), 0 );
    iDifferent := False;
    iSurfaces[1,1] := Material( aSprite );
-@@ -908,6 +1073,10 @@ end;
+@@ -908,6 +1082,10 @@ end;
  
  function TDRLSpriteMap.PushWallDebrisTerrain( aCoord : TCoord2D; const aSprite : TSprite; aZ : Integer ) : Boolean;
  const WallDebrisMixWidth = 4.0;
@@ -1144,7 +1411,7 @@ index 86f2383e..f33364a1 100644
  type TSurfaceKind = (skNone, skWall, skDebris);
       TSurface = record
         Kind     : TSurfaceKind;
-@@ -929,6 +1098,12 @@ var iSurfaces  : array[0..2,0..2] of TSurface;
+@@ -929,6 +1107,12 @@ var iSurfaces  : array[0..2,0..2] of TSurface;
      iQ, iSlot  : Integer;
      iQX, iQY   : Integer;
      iBand      : Integer;
@@ -1157,7 +1424,7 @@ index 86f2383e..f33364a1 100644
  
    function SurfaceKind( aCell : Byte; const aSurface : TSprite ) : TSurfaceKind;
    begin
-@@ -996,6 +1171,31 @@ begin
+@@ -996,6 +1180,31 @@ begin
    iLayerID := aSprite.SpriteID[0] div 100000;
    iLayer := FSpriteEngine.Layers[iLayerID];
    if not iLayer.SupportsTransitions then Exit;
@@ -1189,7 +1456,7 @@ index 86f2383e..f33364a1 100644
    FillChar( iSurfaces, SizeOf( iSurfaces ), 0 );
    iSurfaces[1,1].Kind := iOwnKind;
    iSurfaces[1,1].Material := GetTransitionMaterial( aSprite );
-@@ -1039,6 +1239,135 @@ begin
+@@ -1039,6 +1248,135 @@ begin
    end;
  end;
  
@@ -1325,7 +1592,7 @@ index 86f2383e..f33364a1 100644
  procedure TDRLSpriteMap.PushTerrain;
  var iDMinX     : Word;
      iDMaxX     : Word;
-@@ -1134,11 +1463,18 @@ begin
+@@ -1134,11 +1472,18 @@ begin
        end;
      end;
  end;
@@ -1346,7 +1613,7 @@ index 86f2383e..f33364a1 100644
      iTop, iL : DWord;
      iV       : TVec2i;
      iZ       : Integer;
-@@ -1154,17 +1490,54 @@ var iDMinX   : Word;
+@@ -1154,17 +1499,54 @@ var iDMinX   : Word;
      iOff     : Integer;
      iSprite  : TSprite;
  begin
@@ -1402,7 +1669,7 @@ index 86f2383e..f33364a1 100644
          if CF_STAIRS in FLevel.Data.Cells[iTop].Flags then
            PushSpriteDoodad( iCoord, FLevel.Data.Cells[iTop].Sprite[0], 255 )
          else
-@@ -1188,9 +1561,39 @@ begin
+@@ -1188,9 +1570,39 @@ begin
            end;
  
          end;
@@ -1443,7 +1710,7 @@ index 86f2383e..f33364a1 100644
        iVisible := FLevel.ItemVisible( iCoord, iItem );
        if iVisible or FLevel.ItemExplored(iCoord, iItem) then
          if (iItem.AnimCount = 0) then
-@@ -1216,24 +1619,45 @@ begin
+@@ -1216,24 +1628,45 @@ begin
            end;
            PushSprite( Vec2i( iX-1, iY-1 ) * FSpriteEngine.Grid + Vec2i( 0, iOff ), iSprite, iL, iZ + DRL_Z_ITEMS );
          end;
@@ -1490,7 +1757,7 @@ index 86f2383e..f33364a1 100644
          end
          else if FLevel.BeingIntuited(iCoord, iBeing) then
          begin
-@@ -1241,6 +1665,7 @@ begin
+@@ -1241,6 +1674,7 @@ begin
              Push( FIO.EngineSprites.Mark mod 100000, iCoord, ColorWhite, NewColor( Magenta ), ColorZero, NewColor( Magenta ), DRL_Z_FX-1 );
          end;
      end;
@@ -1498,7 +1765,7 @@ index 86f2383e..f33364a1 100644
  
    if FTargeting then
      begin
-@@ -1283,13 +1708,78 @@ begin
+@@ -1283,13 +1717,78 @@ begin
      end;
  
    if FGridActive then
@@ -1578,7 +1845,7 @@ index 86f2383e..f33364a1 100644
  procedure TDRLSpriteMap.PushDecals( aDarkness : Boolean );
  var iData  : TDecalArray;
      iDecal : TDecal;
-@@ -1335,6 +1825,7 @@ var iData  : TDecalArray;
+@@ -1335,6 +1834,7 @@ var iData  : TDecalArray;
        PushXY( iDecal.Sprite mod 100000, 1, iPos, NewColor( iLight, iLight, iLight ), ColorZero, ColorBlack, ColorZero, DRL_Z_DECAL )
    end;
  end;
@@ -1587,27 +1854,69 @@ index 86f2383e..f33364a1 100644
  function TDRLSpriteMap.VariableLight( aWhere: TCoord2D; aBonus : ShortInt = 0 ): Byte;
  begin
 diff --git a/src/drlspritemapbase.pas b/src/drlspritemapbase.pas
-index bf49fac4..7fc68cae 100644
+index bf49fac4..e4705159 100644
 --- a/src/drlspritemapbase.pas
 +++ b/src/drlspritemapbase.pas
-@@ -79,6 +79,7 @@ protected
+@@ -58,6 +58,11 @@ type TSpriteMap = class( TVObject )
+   procedure PushSpriteFX( aPos : TVec2i; const aSprite : TSprite; aTime : Integer = -1; aZOffset : Integer = 0 ); overload;
+   procedure PushSpriteFXRotated( aPos : TVec2i; const aSprite : TSprite; aRotation : Single );
+   function ShiftValue( aFocus : TCoord2D ) : TVec2i;
++  {$IFDEF VITA}
++  // Camera shift for aFocus. With RelativeCamera it keeps the pan offset, nudged
++  // so aFocus stays clear of the screen edges and HUD, and updates the offset.
++  function CameraShift( aFocus : TCoord2D ) : TVec2i;
++  {$ENDIF}
+   function GetGridSize : Word;
+   destructor Destroy; override;
+ protected
+@@ -78,10 +83,27 @@ protected
+   FFullscreen     : TGLFullscreenTriangle;
    FLutTexture     : Cardinal;
    FGlow           : Boolean;
++  {$IFDEF VITA}
++  // Quarter-resolution bloom: emissive pre-pass, then horizontal and vertical blur.
++  FEmitFramebuffer : TGLFramebuffer;
++  FBloomProgram    : TGLProgram;
++  // Relative camera: offset of the camera from ShiftValue( player ).
++  FCameraOffset    : TVec2i;
++  FRelativeCamera  : Boolean;
++  // HUD heights (pixels) kept clear by CameraShift; set by the owner's Recalculate.
++  FCameraPadTop    : Integer;
++  FCameraPadBottom : Integer;
++  {$ENDIF}
  protected
 +  procedure SetGlow( aValue : Boolean );
    procedure PushSprite( aPos : TVec2i; const aSprite : TSprite; aLight : Byte; aZ : Integer );
    function GetSprite( aSprite : TSprite; aCoord : TCoord2D; aTime : Integer = -1 ) : TSprite; overload;
    function GetEmissive( aSprite : TSprite ) : TColor;
-@@ -90,7 +91,7 @@ public
++  {$IFDEF VITA}
++  procedure RenderBloom;
++  procedure CompositeBloom;
++  procedure BeginDisplayScene;
++  {$ENDIF}
+ public
+   property Engine : TSpriteEngine read FSpriteEngine;
+   property MaxShift : TVec2i read FMaxShift;
+@@ -90,12 +112,16 @@ public
    property NewShift : TVec2i read FNewShift write FNewShift;
    property Offset : TVec2i read FOffset write FOffset;
    // Set by the owner before Recalculate.
 -  property Glow : Boolean read FGlow write FGlow;
 +  property Glow : Boolean read FGlow write SetGlow;
++  {$IFDEF VITA}
++  property CameraOffset : TVec2i read FCameraOffset write FCameraOffset;
++  property RelativeCamera : Boolean read FRelativeCamera write FRelativeCamera;
++  {$ENDIF}
  end;
  
  implementation
-@@ -141,7 +142,54 @@ begin
+ 
+-uses vmath, vgl3library;
++uses vmath, vgl3library{$IFDEF VITA}, vsdlio{$ENDIF};
+ 
+ function ColorToGL( aColor : TColor ) : TGLVec3b;
+ begin
+@@ -141,7 +167,93 @@ begin
    FTextureID := 0;
  end;
  
@@ -1650,19 +1959,58 @@ index bf49fac4..7fc68cae 100644
 +') : COLOR {'+#10+
 +'  float3 color = tex2D(utexture, uv).xyz;'+#10+
 +'  if (toggle_glow > 0.5) {'+#10+
-+'    float4 blur = tex2D(ublur, uv);'+#10+
-+'    color += blur.xyz * 1.6 * blur.w;'+#10+
++'    float3 blur = tex2D(ublur, uv).xyz;'+#10+
++'    color += blur * 3.0 / (1.0 + blur);'+#10+
 +'  }'+#10+
 +'  if (toggle_lut > 0.5) {'+#10+
 +'    color = sample_lut2d(ulut, color);'+#10+
 +'  }'+#10+
 +'  return float4(color, 1.0);'+#10+
 +'}'+#10;
++
++// Separable 9-tap Gaussian in 5 bilinear fetches, sized for the 240x136 bloom targets.
++VHorizBlurFragmentShader : Ansistring =
++'uniform sampler2D utexture : TEXUNIT0;'+#10+
++'float4 main('+#10+
++'  float2 uv : TEXCOORD0'+#10+
++') : COLOR {'+#10+
++'  const float2 s1 = float2(1.3846154 / 240.0, 0.0);'+#10+
++'  const float2 s2 = float2(3.2307692 / 240.0, 0.0);'+#10+
++'  half3 c = (half3)tex2D(utexture, uv).xyz * 0.2270270h;'+#10+
++'  c += ((half3)tex2D(utexture, uv + s1).xyz + (half3)tex2D(utexture, uv - s1).xyz) * 0.3162162h;'+#10+
++'  c += ((half3)tex2D(utexture, uv + s2).xyz + (half3)tex2D(utexture, uv - s2).xyz) * 0.0702703h;'+#10+
++'  return float4(c, 1.0);'+#10+
++'}'+#10;
++
++VVerticBlurFragmentShader : Ansistring =
++'uniform sampler2D utexture : TEXUNIT0;'+#10+
++'float4 main('+#10+
++'  float2 uv : TEXCOORD0'+#10+
++') : COLOR {'+#10+
++'  const float2 s1 = float2(0.0, 1.3846154 / 136.0);'+#10+
++'  const float2 s2 = float2(0.0, 3.2307692 / 136.0);'+#10+
++'  half3 c = (half3)tex2D(utexture, uv).xyz * 0.2270270h;'+#10+
++'  c += ((half3)tex2D(utexture, uv + s1).xyz + (half3)tex2D(utexture, uv - s1).xyz) * 0.3162162h;'+#10+
++'  c += ((half3)tex2D(utexture, uv + s2).xyz + (half3)tex2D(utexture, uv - s2).xyz) * 0.0702703h;'+#10+
++'  return float4(c, 1.0);'+#10+
++'}'+#10;
++
++// Additive composite (GL_ONE, GL_ONE) of the blurred emission onto FBO 0, same
++// curve as the post shader's glow term: ~3x on the faint quarter-res halo, levelling
++// off near desktop DRL's 1.6x on saturated areas so lava fields do not blow out.
++VBloomFragmentShader : Ansistring =
++'uniform sampler2D ublur : TEXUNIT0;'+#10+
++'float4 main('+#10+
++'  float2 uv : TEXCOORD0'+#10+
++') : COLOR {'+#10+
++'  float3 blur = tex2D(ublur, uv).xyz;'+#10+
++'  return float4(blur * 3.0 / (1.0 + blur), 1.0);'+#10+
++'}'+#10;
 +{$ELSE}
  VCleanVertexShader : Ansistring =
  '#version 330 core'+#10+
  'layout (location = 0) in vec2 position;'+#10+
-@@ -209,20 +257,36 @@ VVerticBlurFragmentShader : Ansistring =
+@@ -209,20 +321,55 @@ VVerticBlurFragmentShader : Ansistring =
  '    }'+#10+
  '    frag_color = vec4( result, w );'+#10+
  '}'+#10;
@@ -1691,16 +2039,35 @@ index bf49fac4..7fc68cae 100644
 +  {$ENDIF}
 +
 +  {$IFDEF VITA}
-+  FHBFramebuffer := nil;
-+  FVBFramebuffer := nil;
++  // ~520 KB: 240x136 RGBA8 x3 plus one depth buffer for occlusion in the emissive pass.
++  FEmitFramebuffer := TGLFramebuffer.Create;
++  FEmitFramebuffer.AddAttachment( RGBA8, True );
++  FEmitFramebuffer.AddDepthBuffer;
++  FEmitFramebuffer.Resize( 240, 136 );
++  FHBFramebuffer := TGLFramebuffer.Create;
++  FHBFramebuffer.AddAttachment( RGBA8, True );
++  FHBFramebuffer.Resize( 240, 136 );
++  FVBFramebuffer := TGLFramebuffer.Create;
++  FVBFramebuffer.AddAttachment( RGBA8, True );
++  FVBFramebuffer.Resize( 240, 136 );
 +  FPostProgram   := TGLProgram.Create( VCleanVertexShader, VPostFragmentShader, [ GLAttribBind( 0, 'position' ) ] );
-+  FHBlurProgram  := nil;
-+  FVBlurProgram  := nil;
++  FHBlurProgram  := TGLProgram.Create( VCleanVertexShader, VHorizBlurFragmentShader, [ GLAttribBind( 0, 'position' ) ] );
++  FVBlurProgram  := TGLProgram.Create( VCleanVertexShader, VVerticBlurFragmentShader, [ GLAttribBind( 0, 'position' ) ] );
++  FBloomProgram  := TGLProgram.Create( VCleanVertexShader, VBloomFragmentShader, [ GLAttribBind( 0, 'position' ) ] );
++  FHBlurProgram.Bind;
++  FHBlurProgram.SetUniformi( 'utexture', 0 );
++  FVBlurProgram.Bind;
++  FVBlurProgram.SetUniformi( 'utexture', 0 );
++  FBloomProgram.Bind;
++  FBloomProgram.SetUniformi( 'ublur', 0 );
++  FBloomProgram.UnBind;
++  FCameraOffset   := Vec2i( 0, 0 );
++  FRelativeCamera := False;
 +  {$ELSE}
    FHBFramebuffer := TGLFramebuffer.Create;
    FHBFramebuffer.AddAttachment( RGBA8, False );
    FHBFramebuffer.Resize( aFramebuffer.X, aFramebuffer.Y );
-@@ -234,9 +298,19 @@ begin
+@@ -234,9 +381,15 @@ begin
    FPostProgram  := TGLProgram.Create(VCleanVertexShader, VPostFragmentShader);
    FHBlurProgram := TGLProgram.Create(VCleanVertexShader, VHorizBlurFragmentShader);
    FVBlurProgram := TGLProgram.Create(VCleanVertexShader, VVerticBlurFragmentShader);
@@ -1710,20 +2077,30 @@ index bf49fac4..7fc68cae 100644
  
 +procedure TSpriteMap.SetGlow( aValue : Boolean );
 +begin
-+  {$IFDEF VITA}
-+  FGlow := False;
-+  {$ELSE}
 +  FGlow := aValue;
-+  {$ENDIF}
 +end;
 +
  procedure TSpriteMap.Reset;
  begin
    FSpriteEngine.Reset;
-@@ -251,20 +325,35 @@ end;
+@@ -249,22 +402,48 @@ begin
+ end;
+ 
  procedure TSpriteMap.Recalculate( aTileScale : Single; aScaledScreen : TGLVec2i );
++{$IFDEF VITA}
++var iOldGrid : TVec2i;
++{$ENDIF}
  begin
++  {$IFDEF VITA}
++  iOldGrid := FSpriteEngine.Grid;
++  {$ENDIF}
    FSpriteEngine.SetScale( aTileScale );
++  {$IFDEF VITA}
++  // Keep the relative camera offset at the same distance in tiles after a zoom.
++  if ( iOldGrid.X > 0 ) and ( iOldGrid.Y > 0 ) and ( ( iOldGrid.X <> FSpriteEngine.Grid.X ) or ( iOldGrid.Y <> FSpriteEngine.Grid.Y ) ) then
++    FCameraOffset := Vec2i( FCameraOffset.X * FSpriteEngine.Grid.X div iOldGrid.X,
++                            FCameraOffset.Y * FSpriteEngine.Grid.Y div iOldGrid.Y );
++  {$ENDIF}
 +  {$IFDEF VITA}
 +  FFramebuffer.Resize( 960, 544 );
 +  {$ELSE}
@@ -1739,7 +2116,6 @@ index bf49fac4..7fc68cae 100644
      FPostProgram.SetUniformi( 'ulut', 1 );
      FPostProgram.SetUniformi( 'ublur', 2 );
 +    {$IFDEF VITA}
-+    FGlow := False;
 +    FPostProgram.SetUniformf( 'toggle_glow', 0.0 );
 +    FPostProgram.SetUniformf( 'toggle_lut', 0.0 );
 +    {$ELSE}
@@ -1756,7 +2132,7 @@ index bf49fac4..7fc68cae 100644
    FHBlurProgram.Bind;
      FHBlurProgram.SetUniformi( 'utexture', 0 );
      FHBlurProgram.SetUniformf( 'screen_size', aScaledScreen.X, aScaledScreen.Y );
-@@ -274,6 +363,7 @@ begin
+@@ -274,6 +453,7 @@ begin
      FVBlurProgram.SetUniformi( 'utexture', 0 );
      FVBlurProgram.SetUniformf( 'screen_size', aScaledScreen.X, aScaledScreen.Y );
    FVBlurProgram.UnBind;
@@ -1764,19 +2140,97 @@ index bf49fac4..7fc68cae 100644
    glViewport( 0, 0, FDriver.GetSizeX, FDriver.GetSizeY );
  end;
  
-@@ -296,7 +386,11 @@ begin
+@@ -287,16 +467,89 @@ begin
+   FSpriteEngine.Update( aProjection );
+ end;
+ 
++{$IFDEF VITA}
++// Offscreen passes run before the FBO 0 clear (TSDLIODriver.DeferClear), so the
++// display stays one sceGxm scene: emissive -> H blur -> V blur, then FBO 0.
++procedure TSpriteMap.RenderBloom;
++begin
++  FEmitFramebuffer.BindAndClear;
++  FSpriteEngine.DrawEmissive;
++  FEmitFramebuffer.UnBind;
++
++  glDisable( GL_DEPTH_TEST );
++  glDisable( GL_BLEND );
++  glActiveTexture( GL_TEXTURE0 );
++
++  FHBlurProgram.Bind;
++  glBindTexture( GL_TEXTURE_2D, FEmitFramebuffer.GetTextureID(0) );
++  FHBFramebuffer.Bind;
++  FFullscreen.Render;
++  FHBFramebuffer.UnBind;
++
++  FVBlurProgram.Bind;
++  glBindTexture( GL_TEXTURE_2D, FHBFramebuffer.GetTextureID(0) );
++  FVBFramebuffer.Bind;
++  FFullscreen.Render;
++  FVBFramebuffer.UnBind;
++  FVBlurProgram.UnBind;
++
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  glEnable( GL_BLEND );
++  glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
++  glEnable( GL_DEPTH_TEST );
++end;
++
++procedure TSpriteMap.CompositeBloom;
++begin
++  glDisable( GL_DEPTH_TEST );
++  glDepthMask( GL_FALSE );
++  glEnable( GL_BLEND );
++  glBlendFunc( GL_ONE, GL_ONE );
++  FBloomProgram.Bind;
++  glActiveTexture( GL_TEXTURE0 );
++  glBindTexture( GL_TEXTURE_2D, FVBFramebuffer.GetTextureID(0) );
++  FFullscreen.Render;
++  glBindTexture( GL_TEXTURE_2D, 0 );
++  FBloomProgram.UnBind;
++  glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
++  glDepthMask( GL_TRUE );
++  glEnable( GL_DEPTH_TEST );
++end;
++
++procedure TSpriteMap.BeginDisplayScene;
++begin
++  if FDriver is TSDLIODriver then
++    TSDLIODriver( FDriver ).FlushClear;
++  glBindFramebuffer( GL_FRAMEBUFFER, 0 );
++  glViewport( 0, 0, FDriver.GetSizeX, FDriver.GetSizeY );
++end;
++{$ENDIF}
++
+ procedure TSpriteMap.Draw;
+ begin
+   FSpriteEngine.Position := FShift + FOffset;
+ 
++  {$IFDEF VITA}
++  if FGlow then RenderBloom;
++  if FLutTexture = 0 then
++  begin
++    BeginDisplayScene;
++    FSpriteEngine.Draw;
++    if FGlow then CompositeBloom;
++    Exit;
++  end;
++  {$ENDIF}
++
+   if ( FLutTexture <> 0 ) or ( FGlow ) then
+   begin
      FFramebuffer.BindAndClear;
      FSpriteEngine.Draw;
      FFramebuffer.UnBind;
 +    {$IFDEF VITA}
-+    glViewport( 0, 0, FDriver.GetSizeX, FDriver.GetSizeY );
++    BeginDisplayScene;
 +    {$ENDIF}
  
 +    {$IFNDEF VITA}
      if FGlow then
      begin
        glDisable( GL_BLEND );
-@@ -323,23 +417,42 @@ begin
+@@ -323,12 +576,25 @@ begin
  
        glViewport( 0, 0, FDriver.GetSizeX, FDriver.GetSizeY );
      end;
@@ -1784,7 +2238,9 @@ index bf49fac4..7fc68cae 100644
  
      FPostProgram.Bind;
 +      {$IFDEF VITA}
-+      FPostProgram.SetUniformf( 'toggle_glow', 0.0 );
++      if FGlow
++        then FPostProgram.SetUniformf( 'toggle_glow', 1.0 )
++        else FPostProgram.SetUniformf( 'toggle_glow', 0.0 );
 +      if FLutTexture <> 0
 +        then FPostProgram.SetUniformf( 'toggle_lut', 1.0 )
 +        else FPostProgram.SetUniformf( 'toggle_lut', 0.0 );
@@ -1797,13 +2253,10 @@ index bf49fac4..7fc68cae 100644
 +      {$ELSE}
        glBindTexture( GL_TEXTURE_3D, FLutTexture );
 +      {$ENDIF}
-+      {$IFNDEF VITA}
        glActiveTexture( GL_TEXTURE2 );
        glBindTexture( GL_TEXTURE_2D, FVBFramebuffer.GetTextureID(0) );
-+      {$ENDIF}
  
-       FFullscreen.Render;
- 
+@@ -337,7 +603,11 @@ begin
        glActiveTexture( GL_TEXTURE0 );
        glBindTexture( GL_TEXTURE_2D, 0 );
        glActiveTexture( GL_TEXTURE1 );
@@ -1812,29 +2265,76 @@ index bf49fac4..7fc68cae 100644
 +      {$ELSE}
        glBindTexture( GL_TEXTURE_3D, 0 );
 +      {$ENDIF}
-+      {$IFNDEF VITA}
        glActiveTexture( GL_TEXTURE2 );
        glBindTexture( GL_TEXTURE_2D, 0 );
-+      {$ENDIF}
        glActiveTexture( GL_TEXTURE0 );
-     FPostProgram.UnBind;
-   end
-@@ -517,11 +630,15 @@ destructor TSpriteMap.Destroy;
+@@ -429,7 +699,8 @@ begin
+       then PushXY( iSpriteID, iSize, aPos, aSprite.OverColor, iCosColor, aSprite.GlowColor, GetEmissive( aSprite ), aZ )
+       else PushXY( iSpriteID, iSize, aPos, NewColor( aLight, aLight, aLight ), iCosColor, aSprite.GlowColor, GetEmissive( aSprite ), aZ );
+ 
+-    if ( not FGlow ) and ( aSprite.GlowColor.A > 0 ) then
++    // Vita keeps the crisp outline with bloom: a 240x136 blur cannot resolve it.
++    if ( {$IFDEF VITA}True{$ELSE}not FGlow{$ENDIF} ) and ( aSprite.GlowColor.A > 0 ) then
+     begin
+       iCosColor := aSprite.GlowColor;
+       iCosColor.A := 4;
+@@ -484,6 +755,45 @@ begin
+     ShiftValue.Y := S3Interpolate(FMinShift.Y,FMaxShift.Y,(aFocus.Y-2)/(MAXY-3));
+ end;
+ 
++{$IFDEF VITA}
++function TSpriteMap.CameraShift( aFocus : TCoord2D ) : TVec2i;
++var iBase   : TVec2i;
++    iTile   : TVec2i;
++    iMargin : TVec2i;
++    iLo     : Integer;
++    iHi     : Integer;
++    iSize   : Integer;
++begin
++  iBase := ShiftValue( aFocus );
++  if not FRelativeCamera then Exit( iBase );
++  Result  := Clamp( iBase + FCameraOffset, FMinShift, FMaxShift );
++  iTile   := Vec2i( ( aFocus.X - 1 ) * FSpriteEngine.Grid.X, ( aFocus.Y - 1 ) * FSpriteEngine.Grid.Y );
++  iMargin := Vec2i( FSpriteEngine.Grid.X * 5 div 2, FSpriteEngine.Grid.Y * 5 div 2 );
++
++  // Keep the focus tile 2.5 tiles inside the screen edges (and the HUD vertically).
++  iSize := FDriver.GetSizeX;
++  iLo   := iMargin.X;
++  iHi   := iSize - FSpriteEngine.Grid.X - iMargin.X;
++  if iLo > iHi then begin iLo := ( iSize - FSpriteEngine.Grid.X ) div 2; iHi := iLo; end;
++  if iTile.X - Result.X < iLo then Result.X := iTile.X - iLo
++  else if iTile.X - Result.X > iHi then Result.X := iTile.X - iHi;
++
++  iSize := FDriver.GetSizeY;
++  iLo   := FCameraPadTop + iMargin.Y;
++  iHi   := iSize - FCameraPadBottom - FSpriteEngine.Grid.Y - iMargin.Y;
++  if iLo > iHi then
++  begin
++    iLo := ( FCameraPadTop + iSize - FCameraPadBottom - FSpriteEngine.Grid.Y ) div 2;
++    iHi := iLo;
++  end;
++  if iTile.Y - Result.Y < iLo then Result.Y := iTile.Y - iLo
++  else if iTile.Y - Result.Y > iHi then Result.Y := iTile.Y - iHi;
++
++  Result := Clamp( Result, FMinShift, FMaxShift );
++  FCameraOffset := Result - iBase;
++end;
++{$ENDIF}
++
+ function TSpriteMap.GetSprite( aSprite : TSprite; aCoord : TCoord2D; aTime : Integer = -1 ) : TSprite;
+ var iFrame : DWord;
+     iTime  : DWord;
+@@ -517,6 +827,10 @@ destructor TSpriteMap.Destroy;
  begin
    FreeAndNil( FSpriteEngine );
    FreeAndNil( FFramebuffer );
-+  {$IFNDEF VITA}
++  {$IFDEF VITA}
++  FreeAndNil( FEmitFramebuffer );
++  FreeAndNil( FBloomProgram );
++  {$ENDIF}
    FreeAndNil( FHBFramebuffer );
    FreeAndNil( FVBFramebuffer );
-+  {$ENDIF}
    FreeAndNil( FPostProgram );
-+  {$IFNDEF VITA}
-   FreeAndNil( FHBlurProgram );
-   FreeAndNil( FVBlurProgram );
-+  {$ENDIF}
-   FreeAndNil( FFullscreen );
-   inherited Destroy;
- end;
 diff --git a/src/drltextio.pas b/src/drltextio.pas
 index 0a6ebcc7..c9a5cd25 100644
 --- a/src/drltextio.pas

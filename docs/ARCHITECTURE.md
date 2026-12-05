@@ -138,7 +138,7 @@ VitaSDK's `libSDL3.a` does not include an OpenGL backend on PS Vita. Under `{$IF
 
 ### Native Cg Shader Compilation
 
-Rather than routing OpenGL 3.3 `#version 330 core` shaders through vitaGL's restricted GLSL-to-Cg translator, `vglprogram.pas` passes `GL_CG_VERTEX_SHADER_EXT` (`$890E`) and `GL_CG_FRAGMENT_SHADER_EXT` (`$890F`) directly to `glCreateShader`. All 14 shaders are written in native Cg and compiled on-device via `ur0:data/libshacccg.suprx` (`vglSetupRuntimeShaderCompiler(SHARK_OPT_FAST, SHARK_ENABLE, SHARK_ENABLE, SHARK_ENABLE)` and `vglUseVramForUSSE(GL_TRUE)`).
+Rather than routing OpenGL 3.3 `#version 330 core` shaders through vitaGL's restricted GLSL-to-Cg translator, `vglprogram.pas` passes `GL_CG_VERTEX_SHADER_EXT` (`$890E`) and `GL_CG_FRAGMENT_SHADER_EXT` (`$890F`) directly to `glCreateShader`. All shaders are written in native Cg and compiled on-device via `ur0:data/libshacccg.suprx` (`vglSetupRuntimeShaderCompiler(SHARK_OPT_FAST, SHARK_ENABLE, SHARK_ENABLE, SHARK_ENABLE)` and `vglUseVramForUSSE(GL_TRUE)`).
 
 Key Cg adaptations across `vglconsole.pas`, `vglquadrenderer.pas`, `vspriteengine.pas`, and `drlspritemapbase.pas`:
 
@@ -153,7 +153,7 @@ Key Cg adaptations across `vglconsole.pas`, `vglquadrenderer.pas`, `vspriteengin
 | --- | --- | --- |
 | `GL_INT` vertex attributes | Transparent CPU conversion of `GL_INT` position buffers to `GL_FLOAT` (vitaGL rejects `GL_INT` in `glVertexAttribPointer`) | `vgldrawarrays.pas` |
 | `usamplerBuffer` / `glTexBuffer` (`GL_RGBA32UI`) | 2D RGBA8 3-band data texture (`80 × 75`, 24 KB) encoding console cells, foreground/background colors, and glyphs | `vglconsole.pas` |
-| MRT (`glDrawBuffers` color + emissive) | Single-pass rendering (`FGlow = False`) + lossless 12-varying packing (`TEXCOORD0..9` + `COLOR0..1`) for `VSpriteTransition*` to stay within the SGX543 varying limit | `vspriteengine.pas`, `drlspritemapbase.pas` |
+| MRT (`glDrawBuffers` color + emissive) | Separate quarter-resolution emissive pre-pass for bloom (see below) + lossless 12-varying packing (`TEXCOORD0..9` + `COLOR0..1`) for `VSpriteTransition*` to stay within the SGX543 varying limit | `vspriteengine.pas`, `drlspritemapbase.pas` |
 | `sampler3D` / `glTexImage3D` color LUT | 256×16 2D strip texture sampled with manual trilinear slice interpolation (`sample_lut2d`); NPOT linear textures forced to `GL_CLAMP_TO_EDGE` | `vtextures.pas`, `drlspritemapbase.pas` |
 | 1280×720 UI / console layout | Rendered directly into the default framebuffer (FBO 0) at native 960×544: the window, `vita_gl_init`, and DRL's post-process framebuffer are all 960×544 while layout keeps the 1280×720 logical coordinate space. (Earlier builds drew into a 1280×720 virtual FBO and blitted it down each frame, which capped the title screen at 43–44 FPS.) | `vsdlio.pas`, `drlgfxio.pas` |
 | `GL_VERTEX_ARRAY_BINDING` / shader error `Readln` | `TSpriteEngine.WarmUp` skipped on Vita; blocking `Readln;` in `TGLProgram.CompileShader` guarded with `{$IFNDEF VITA}` | `vspriteengine.pas`, `vglprogram.pas` |
@@ -182,11 +182,26 @@ FMOD has no PS Vita build, so `jhc-vita` uses `fpcvalkyrie`'s SDL3_mixer backend
 - `vita_gl_init` (`vita/vitalibs.c`) initializes `sceAppUtilInit` and `sceCommonDialogSetConfigParam` so system dialogs can render cleanly on physical hardware.
 - `vita_gl_swap` passes `sceImeDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING` as the `has_commondialog` argument to `vglSwapBuffers`, enabling SDL3's native PS Vita on-screen keyboard for character naming without corrupting the swapchain.
 
+### Quarter-Resolution Bloom
+
+Desktop DRL writes emission to a second color attachment and blurs it at full resolution. The Vita has no MRT, and full-screen blur passes do not fit the frame budget, so the `glow_fx` setting (shown as **Bloom**) drives a cheaper pipeline in `TSpriteMap.Draw`:
+
+1. **Emissive pre-pass** (`TSpriteEngine.DrawEmissive`): the queued sprites and terrain transitions are drawn into a 240×136 RGBA8 target with a depth buffer, using `VSpriteEmissiveFragmentShader` / `VSpriteTransitionEmissiveFragmentShader`. They compute the same emission as desktop's `gl_FragData[1]` (`emissive * color * strength`, or the outline glow colour). Transparent pixels are discarded; opaque non-emissive pixels write black and depth, so walls and beings occlude the glow behind them. The pre-pass uploads the vertex buffers, and the main pass reuses them (`FPreUploaded`).
+2. **Blur**: a separable 9-tap Gaussian in 5 bilinear fetches, horizontal into a second 240×136 target and vertical into a third (~520 KB in total).
+3. **Composite**: after the main sprite pass, a full-screen triangle adds the blur onto FBO 0 (`GL_ONE, GL_ONE`, no depth) with `blur * 3 / (1 + blur)`. That is about 3× on the faint quarter-resolution halo and levels off near desktop's 1.6× on saturated areas. HUD, minimap and console draw afterwards and stay sharp. With a status-effect LUT active, the post shader adds the same term before the LUT lookup.
+
+vitaGL begins a sceGxm scene on the first clear or draw after an FBO change. With bloom on, `TDRLGFXIO` sets `TSDLIODriver.DeferClear`, so `PreUpdate` no longer clears FBO 0. `TSpriteMap.Draw` calls `FlushClear` after the offscreen passes, and non-level frames flush at the start of `TDRLGFXIO.Update`. The display stays a single scene; the three small passes run before it. The LUT path also renders its 960×544 offscreen scene before FBO 0 starts. vitaGL keeps GL's FBO orientation (`!HAVE_UNFLIPPED_FBOS`), so `uv = position * 0.5 + 0.5` lines up across all passes.
+
+With bloom on, sprites with an outline glow keep the crisp full-resolution outline quad, which a 240×136 blur cannot resolve, and desktop's identity `lut_clear` pass is skipped.
+
 ### PS Vita Controls
 
 - `vioevent.pas`: Provides PlayStation button display/short names (`Cross`/`Circle`/`Square`/`Triangle`/`L`/`R`/`Select`/`Start`).
 - `drlcontrollerbindings.pas` & `drlio.pas`: Maps `L` → `CONTROLLER_MODIFIER_RUN`, `R` → `CONTROLLER_MODIFIER_ALT`, disables the automatic shoulder-button UI tab-switch binding that conflicts with `L`/`R` modifiers, and replaces hardcoded `LEFTTRIGGER`/`RIGHTTRIGGER` checks across `drlgfxio.pas`, `drlplayerview.pas`, and `drlhudviews.pas`.
 - `drlbase.pas` & `drlhudviews.pas`: Adds the 5 handheld chords (`L+Triangle` Swap Weapon, `L+Circle` Active Skill, `L+Square` Unload, `R+D-Left`/`R+D-Right` Previous/Next Target).
+- `drlgfxio.pas`: `L+R+D-Up`/`L+R+D-Down` step `tile_multi` through 1–4 (×1, ×1.5, ×2, ×3) via `StepTileZoom`, which only acts in gameplay, re-runs `RecalculateScaling` and writes `settings.lua` (3–6 ms in Vita3K). `L+R+Cross` re-centers the camera. All three are consumed before quickslot, cursor and turn handling.
+- `vita/vitatouch.c`: `vita_touch_pinch_step` peeks the front panel each frame and returns ±1 for every 150 units (of 1920×1088) a two-finger spread or pinch moves; `TDRLGFXIO.Update` turns that into `StepTileZoom`. It restarts touch sampling every 120 calls, because SceCommonDialog stops it on close. Headless builds get a stub.
+- **Relative camera** (`relative_camera`, on by default): `TSpriteMap.CameraShift` adds the Right Stick pan offset to `ShiftValue`, then nudges the result so the player stays 2.5 tiles inside the screen edges and the HUD, and clamps to the map. Screen-move animations, `FinishTargeting` and rescaling use it. The offset scales with zoom and resets on level entry and on `L+R+Cross`. With the setting off, the camera centers exactly as upstream does.
 
 ---
 

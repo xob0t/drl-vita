@@ -9,7 +9,9 @@ A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [D
 
 - Runs at a locked **60 FPS** on a real PS Vita and in Vita3K: title screen, menus, Callisto L1 exploration, combat and inventory.
 - Cold boot to the title screen takes about 23–33 s. A custom loading screen shows while the game data loads.
-- Map tiles are scaled 2× by default. You can change this in the settings under **Tile size multiplier**.
+- Map tiles are scaled 2× by default. Pinch the front touchscreen with two fingers, or press `L + R + D-Up/D-Down`, to step between 1×, 1.5×, 2× and 3× during play. The choice is saved, and **Settings → Display → Tile size multiplier** offers the same sizes and 4×.
+- Fire, lava, plasma and lights get a soft bloom glow (**Settings → Display → Bloom**, on by default).
+- The camera keeps a Right Stick pan when you move, nudging only to keep you 2.5 tiles from the screen edges (**Settings → Display → Relative camera**, on by default). `L + R + Cross` re-centers it.
 - Text entry uses the Vita on-screen keyboard (IME). Audio and saves work.
 - 41 local PS Vita trophies (1 Platinum plus the 40 Steam achievements). On retail firmware they need the NoTrpDrm plugin; without it the game runs without trophies. See [`docs/TROPHIES.md`](docs/TROPHIES.md).
 
@@ -29,12 +31,14 @@ Saves go to `ux0:data/jhc/user/`. Each launch writes a log to `ux0:data/jhc/jhc.
 | **Circle** | Use / pick up / take stairs | Cancel |
 | **Square** | Fire | Swap item |
 | **Triangle** | Reload | Drop item |
-| **Right Stick** / **D-pad** | Move the targeting cursor | Navigate |
+| **Right Stick** | Pan the camera | Navigate |
+| **D-pad** | Move the targeting cursor | Navigate |
+| **Front touch** (two-finger pinch) | Zoom tiles in/out | – |
 | **L** | Run / quickslot modifier | Quickslot modifier |
 | **R** | Alternate-action modifier (alt fire, alt reload, alt pickup) | Alternate action |
 | **Start** / **Select** | Player screen / in-game menu | Close / back |
 
-**Chords:** `L + D-pad` uses quickslots 1–4 (in the inventory it assigns them), `L + Triangle` swaps weapons, `L + Circle` uses the active skill, `L + Square` unloads, and `R + D-Left/Right` cycles targets. In the inventory, `R + Cross` inspects an item and `R + Triangle` unloads and drops it.
+**Chords:** `L + D-pad` uses quickslots 1–4 (in the inventory it assigns them), `L + Triangle` swaps weapons, `L + Circle` uses the active skill, `L + Square` unloads, and `R + D-Left/Right` cycles targets. `L + R + D-Up/D-Down` zooms the tiles in/out and `L + R + Cross` re-centers the camera; neither takes a turn. In the inventory, `R + Cross` inspects an item and `R + Triangle` unloads and drops it.
 
 ## Building from Source
 
