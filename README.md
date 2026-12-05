@@ -9,7 +9,7 @@ A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [D
 
 - Runs at a locked **60 FPS** on a real PS Vita and in Vita3K: title screen, menus, Callisto L1 exploration, combat and inventory.
 - Cold boot to the title screen takes about 23–33 s. A custom loading screen shows while the game data loads.
-- Map tiles are scaled 1.5× by default. You can change this in the settings under **Tile size multiplier**.
+- Map tiles are scaled 2× by default. You can change this in the settings under **Tile size multiplier**.
 - Text entry uses the Vita on-screen keyboard (IME). Audio and saves work.
 - 41 local PS Vita trophies (1 Platinum plus the 40 Steam achievements). On retail firmware they need the NoTrpDrm plugin; without it the game runs without trophies. See [`docs/TROPHIES.md`](docs/TROPHIES.md).
 

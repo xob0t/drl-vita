@@ -246,7 +246,7 @@ Two optimization rounds, both measured on a real PS Vita with the `PROFILE=1` pr
 - **Light map cache**: Cell lights for the visible area are cached once per update, and each vertex light is the average of 4 cached values instead of being recomputed per tile.
 - **Console quad batching**: `vglconsole.pas` replaces the full-screen data-texture shader with CPU-built quads for non-empty cells only (24-byte naturally aligned vertices), rebuilt and re-uploaded only when cells or the visible cursor change.
 - **Sprite shaders**: The Cg sprite fragment shaders `discard` transparent pixels right after the first texture fetch, use half precision for colour/lighting, and only sample `uoutline` for sprites that actually draw an outline (non-emissive pixels with an outline glow colour).
-- **Tile size**: `Automatic` tile size picks the `x1.5` multiplier on Vita (`FTileMult := 2`), which reads well on the 5" screen; players can change it under **Tile size multiplier**.
+- **Tile size**: `Automatic` tile size picks the `x2` multiplier on Vita (`FTileMult := 3`), which reads well on the 5" screen; players can change it under **Tile size multiplier**.
 
 ### Profiler (`PROFILE=1`)
 
