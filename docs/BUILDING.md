@@ -85,7 +85,7 @@ Set these as environment variables for `./build.sh`, or pass them with `-e` to `
 | --- | --- | --- |
 | `MODE` | `gfx` | `headless` builds without SDL3 or vitaGL (`-dVITA_HEADLESS`). The ELF is about 3.8 MB and is meant for checking that the engine boots. |
 | `USE_SDL3_MIXER` | `1` | `0` leaves out SDL3_mixer, and with it audio. |
-| `PROFILE` | `0` | `1` links the microsecond profiler (`vitaprof.c`), which writes per-stage timings and boot marks to `ux0:data/jhc/perf.log`. Release builds contain no `vita_prof` symbols. |
+| `PROFILE` | `0` | `1` links the microsecond profiler (`vitaprof.c`), which writes per-stage timings and boot marks to `ux0:data/jhc/perf.log`. Release builds contain no `vita_prof` symbols; the lighter `[LEVELPERF]`/`[SLOWFRAME]`/`[SLOW]` lines in `jhc.log` (`vitaperf.c`) are in every build. |
 | `APP_VER` | from the latest tag | `param.sfo` app version, `XX.YY`. By default it is derived from the latest `vX.Y.Z` tag (`v0.1.0` → `00.10`), or `01.00` without one. |
 | `SKIP_LIVEAREA` | `0` | `1` skips running `livearea.py`. Art that was already generated is still packed. |
 | `REQUIRE_LIVEAREA` | `0` | `1` fails the build if LiveArea art can't be generated or packed. The release workflow sets this. |

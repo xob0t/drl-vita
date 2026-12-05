@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <psp2/kernel/clib.h>
+#include "vitalog.h"
 
 enum {
     VITA_LIB_NONE       = 0,
@@ -51,10 +52,12 @@ static int has_substr_ci(const char *hay, const char *needle) {
 #include <psp2/ime_dialog.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
+#include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/power.h>
 #include <malloc.h>
 #include <stdio.h>
+#include "vitaperf.h"
 #ifdef VITA_PROFILE
 #include "vitaprof.h"
 #endif
@@ -146,7 +149,7 @@ int vita_gl_init(int width, int height) {
         32 * 1024 * 1024, 8 * 1024 * 1024, 8 * 1024 * 1024, 10 * 1024 * 1024,
         SCE_GXM_MULTISAMPLE_NONE);
     g_vita_gl_inited = 1;
-    sceClibPrintf("[vitalibs] vitaGL initialized (%dx%d, clamped=%u)\n", width, height, (unsigned)clamped);
+    vita_log_printf("[vitalibs] vitaGL initialized (%dx%d, clamped=%u)\n", width, height, (unsigned)clamped);
     // Trophy setup dialog first, so the boot screen painted next stays up for the whole WAD load.
     vita_trophies_init();
     vita_boot_screen_show();
@@ -210,6 +213,7 @@ static void vita_maybe_capture_shot(void) {
 
 void vita_gl_swap(void) {
     if (g_vita_gl_inited) {
+        uint64_t swap_start = sceKernelGetProcessTimeWide();
 #ifdef VITA_PROFILE
         vita_prof_begin(VPROF_VGL_SWAP);
 #endif
@@ -219,6 +223,7 @@ void vita_gl_swap(void) {
 #ifdef VITA_PROFILE
         vita_prof_end(VPROF_VGL_SWAP);
 #endif
+        vita_perf_frame(swap_start, sceKernelGetProcessTimeWide());
         if ((++g_vita_swap_count & 31u) == 0u) {
 #ifdef VITA_PROFILE
             vita_prof_begin(VPROF_CAP_STAT);
@@ -257,7 +262,7 @@ static void vita_gl_stub_glDrawBuffers(int n, const unsigned int *bufs) {
     (void)bufs;
     if (!warned && n > 1) {
         warned = 1;
-        sceClibPrintf("[vitalibs] WARN: glDrawBuffers(n=%d) called; vitaGL has no MRT\n", n);
+        vita_log_printf("[vitalibs] WARN: glDrawBuffers(n=%d) called; vitaGL has no MRT\n", n);
     }
 }
 
@@ -269,7 +274,7 @@ static void vita_gl_stub_glTexImage3D(unsigned int target, int level, int intern
     (void)format; (void)type; (void)data;
     if (!warned) {
         warned = 1;
-        sceClibPrintf("[vitalibs] WARN: glTexImage3D(%dx%dx%d) unsupported in vitaGL\n",
+        vita_log_printf("[vitalibs] WARN: glTexImage3D(%dx%dx%d) unsupported in vitaGL\n",
                       width, height, depth);
     }
 }
@@ -280,7 +285,7 @@ static void vita_gl_stub_glTexBuffer(unsigned int target, unsigned int internalf
     (void)target; (void)internalformat; (void)buffer;
     if (!warned) {
         warned = 1;
-        sceClibPrintf("[vitalibs] WARN: glTexBuffer() unsupported in vitaGL\n");
+        vita_log_printf("[vitalibs] WARN: glTexBuffer() unsupported in vitaGL\n");
     }
 }
 
@@ -1613,7 +1618,7 @@ static void *vita_gl_get_proc_address(const char *name) {
     if (p) return p;
     p = vglGetProcAddress(name);
     if (p) return p;
-    sceClibPrintf("[vitalibs] missing GL ext symbol '%s'\n", name);
+    vita_log_printf("[vitalibs] missing GL ext symbol '%s'\n", name);
     return NULL;
 }
 
@@ -1806,40 +1811,40 @@ unsigned int vita_lib_load(const char *name) {
     if (has_substr_ci(name, "steam") ||
         has_substr_ci(name, "storm") ||
         has_substr_ci(name, "fmod")) {
-        sceClibPrintf("[vitalibs] load '%s' -> unavailable (stub fallback)\n", name);
+        vita_log_printf("[vitalibs] load '%s' -> unavailable (stub fallback)\n", name);
         return VITA_LIB_NONE;
     }
 
 #ifdef VITA_HEADLESS
-    sceClibPrintf("[vitalibs] load '%s' -> disabled in VITA_HEADLESS build\n", name);
+    vita_log_printf("[vitalibs] load '%s' -> disabled in VITA_HEADLESS build\n", name);
     return VITA_LIB_NONE;
 #else
     // Match SDL3_image and SDL3_mixer BEFORE SDL3 because their names contain "sdl3".
     if (has_substr_ci(name, "sdl3_image") || has_substr_ci(name, "sdl_image")) {
-        sceClibPrintf("[vitalibs] load '%s' -> handle %d (SDL3_image)\n", name, VITA_LIB_SDL3_IMAGE);
+        vita_log_printf("[vitalibs] load '%s' -> handle %d (SDL3_image)\n", name, VITA_LIB_SDL3_IMAGE);
         return VITA_LIB_SDL3_IMAGE;
     }
     if (has_substr_ci(name, "sdl3_mixer") || has_substr_ci(name, "sdl_mixer")) {
 #ifdef VITA_USE_SDL3_MIXER
-        sceClibPrintf("[vitalibs] load '%s' -> handle %d (SDL3_mixer)\n", name, VITA_LIB_SDL3_MIXER);
+        vita_log_printf("[vitalibs] load '%s' -> handle %d (SDL3_mixer)\n", name, VITA_LIB_SDL3_MIXER);
         return VITA_LIB_SDL3_MIXER;
 #else
-        sceClibPrintf("[vitalibs] load '%s' -> SDL3_mixer not enabled in this build\n", name);
+        vita_log_printf("[vitalibs] load '%s' -> SDL3_mixer not enabled in this build\n", name);
         return VITA_LIB_NONE;
 #endif
     }
     if (has_substr_ci(name, "sdl3")) {
-        sceClibPrintf("[vitalibs] load '%s' -> handle %d (SDL3)\n", name, VITA_LIB_SDL3);
+        vita_log_printf("[vitalibs] load '%s' -> handle %d (SDL3)\n", name, VITA_LIB_SDL3);
         return VITA_LIB_SDL3;
     }
     if (has_substr_ci(name, "libgl") ||
         has_substr_ci(name, "opengl") ||
         has_substr_ci(name, "vitagl")) {
-        sceClibPrintf("[vitalibs] load '%s' -> handle %d (vitaGL)\n", name, VITA_LIB_GL);
+        vita_log_printf("[vitalibs] load '%s' -> handle %d (vitaGL)\n", name, VITA_LIB_GL);
         return VITA_LIB_GL;
     }
 
-    sceClibPrintf("[vitalibs] load '%s' -> unknown library\n", name);
+    vita_log_printf("[vitalibs] load '%s' -> unknown library\n", name);
     return VITA_LIB_NONE;
 #endif
 }
@@ -1847,7 +1852,7 @@ unsigned int vita_lib_load(const char *name) {
 void *vita_lib_sym(unsigned int handle, const char *sym) {
     if (!sym || handle == VITA_LIB_NONE) return NULL;
 #ifdef VITA_HEADLESS
-    sceClibPrintf("[vitalibs] headless missing symbol '%s' (handle=%u)\n", sym, handle);
+    vita_log_printf("[vitalibs] headless missing symbol '%s' (handle=%u)\n", sym, handle);
     return NULL;
 #else
     void *addr = NULL;
@@ -1870,7 +1875,7 @@ void *vita_lib_sym(unsigned int handle, const char *sym) {
             break;
     }
     if (!addr) {
-        sceClibPrintf("[vitalibs] missing symbol '%s' (handle=%u)\n", sym, handle);
+        vita_log_printf("[vitalibs] missing symbol '%s' (handle=%u)\n", sym, handle);
     }
     return addr;
 #endif

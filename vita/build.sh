@@ -38,6 +38,11 @@ case "$APP_VER" in
   [0-9][0-9].[0-9][0-9]) ;;
   *) echo "APP_VER='$APP_VER' must have the form XX.YY (e.g. 01.00)" >&2; exit 1 ;;
 esac
+# Commit for the jhc.log header (vitalog.c); "unknown" outside a git checkout.
+if [ -z "${GIT_HASH:-}" ]; then
+  GIT_HASH="$(git -C "$ROOT" -c safe.directory="$ROOT" describe --abbrev=6 --dirty --always 2>/dev/null || true)"
+fi
+GIT_HASH="${GIT_HASH:-unknown}"
 
 hash_files() { cat "$@" | sha256sum | cut -d' ' -f1; }
 
@@ -157,7 +162,7 @@ case "$MODE" in
   headless)
     PPC_MODE_DEFS="-dVITA_HEADLESS"
     CC_VITALIBS_DEFS="-DVITA_HEADLESS"
-    LINK_LIBS="-lSceRtc_stub -lSceDisplay_stub -lSceGxm_stub -lSceSysmodule_stub \
+    LINK_LIBS="-lSceRtc_stub -lScePower_stub -lSceDisplay_stub -lSceGxm_stub -lSceSysmodule_stub \
       -lSceCtrl_stub -lSceCommonDialog_stub -lSceAppUtil_stub -lSceAppMgr_stub \
       -lm -lc"
     ;;
@@ -199,12 +204,14 @@ $PPC $OPT $PK -dVITA $PPC_MODE_DEFS $PPC_PROF_DEFS $EXTRA_DEFS \
   -FUout/u -FEout/u -ve \
   "$DRL_DIR/src/drl.pas"
 
-echo "=== Compiling Vita C shim (MODE=$MODE, PROFILE=$PROFILE) ==="
+echo "=== Compiling Vita C shim (MODE=$MODE, PROFILE=$PROFILE, GIT_HASH=$GIT_HASH) ==="
 arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/main.o main.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS $CC_PROF_DEFS -o out/vitafs.o vitafs.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS $CC_PROF_DEFS -o out/vitalibs.o vitalibs.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitaboot.o vitaboot.c
 arm-vita-eabi-gcc -c -O2 -Wall $CC_VITALIBS_DEFS -o out/vitatrophy.o vitatrophy.c
+arm-vita-eabi-gcc -c -O2 -Wall -DVITA_APP_VER="\"$APP_VER\"" -DVITA_GIT_HASH="\"$GIT_HASH\"" -o out/vitalog.o vitalog.c
+arm-vita-eabi-gcc -c -O2 -Wall -o out/vitaperf.o vitaperf.c
 if [ "$PROFILE" = "1" ]; then
   arm-vita-eabi-gcc -c -O2 -Wall $CC_PROF_DEFS -o out/vitaprof.o vitaprof.c
 fi
@@ -212,7 +219,7 @@ fi
 echo "=== Linking drl.elf (MODE=$MODE, PROFILE=$PROFILE) ==="
 RTL_OBJS="$(ls $RTL/rtl/*.o | grep -v allwinner_a20) $(ls $RTL/rtl-extra/*.o 2>/dev/null || true)"
 arm-vita-eabi-gcc -Wl,-q -Wl,--gc-sections -Wl,--defsym=__sce_headroom=0x10000 -o out/drl.elf \
-  out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o out/vitatrophy.o $PROF_OBJ \
+  out/main.o out/vitafs.o out/vitalibs.o out/vitaboot.o out/vitatrophy.o out/vitalog.o out/vitaperf.o $PROF_OBJ \
   out/u/*.o \
   $RTL_OBJS \
   "$LUA_DIR/liblua5.1.a" \

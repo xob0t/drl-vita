@@ -1,0 +1,83 @@
+name: Bug report
+description: Report a crash, freeze, graphical glitch, performance drop, or gameplay issue
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Port version
+      description: Check LiveArea → `...` → Information (`00.10` = v0.1.0, `00.20` = v0.2.0), or note the commit if you built from source. The first line of `jhc.log` shows both.
+      placeholder: e.g. v0.2.0 (release VPK)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: game-data
+    attributes:
+      label: Game data
+      description: Which Steam version of Jupiter Hell Classic the `core.wad` / `jhc.wad` files came from (the title screen shows the version).
+      options:
+        - Full Steam release (0.14c)
+        - Steam Demo (0.14D)
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: setup
+    attributes:
+      label: Vita setup
+      description: Vita model and firmware (or Vita3K and its version), CPU clock if you overclock, and plugins that might matter (libshacccg.suprx, NoTrpDrm).
+      placeholder: |
+        - Model / firmware: PS Vita 1000, 3.65 Ensō
+        - Clocks: stock (the game sets 444 MHz) / PSVshell 500 MHz
+        - Plugins: libshacccg.suprx, NoTrpDrm
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened & steps to reproduce
+      description: Say where it happened (title screen, menu, which level), what happened, what you expected, and how to reproduce it. For slowdowns or stutters, say where and roughly when. The log's per-level summary shows the rest.
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ### Where to find your logs
+
+        The game writes a log on every launch to **`ux0:data/jhc/`**. It includes the port version, boot, trophy
+        and engine/Lua messages (errors included), and a performance summary for each level (`[LEVELPERF]`,
+        `[SLOWFRAME]`, `[SLOW]`).
+
+        1. Reproduce the issue.
+        2. Copy every **`jhc*.log`** file from **`ux0:data/jhc/`** with VitaShell (or over USB/FTP) and drop them
+           below:
+           - `jhc.log` is the latest launch.
+           - `jhc.old.log` is the launch before it. If you started the game again after the problem (for example
+             after a crash), the run with the problem is **`jhc.old.log`**.
+           - `jhc.1.log` / `jhc.old.1.log` hold the earlier lines of a long run, if they exist.
+        3. If the game crashed with a `C2-12828-1` error, also check **`ux0:data/`** for the newest
+           `psp2core-*.psp2dmp` crash dump and note or attach it if it helps.
+
+        An empty file at `ux0:data/jhc/no_log` turns file logging off. Delete it before you collect logs.
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (`jhc*.log`)
+      description: Drag and drop the `jhc*.log` files from `ux0:data/jhc/` here, or paste the relevant lines.
+      placeholder: Drop the jhc*.log files here or paste log lines...
+    validations:
+      required: false
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings (`settings.lua`, if modified)
+      description: Paste `ux0:data/jhc/settings.lua` if you changed settings in the game.
+      render: lua
+    validations:
+      required: false

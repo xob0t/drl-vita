@@ -15,6 +15,7 @@
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/io/devctl.h>
 #include <psp2/rtc.h>
+#include "vitalog.h"
 #ifdef VITA_PROFILE
 #include "vitaprof.h"
 #endif
@@ -44,8 +45,27 @@ int vfs_inoutres(void) {
     }
 }
 
+// DRL's error.log (vdebug.pas: crash reports, Lua errors) is copied into jhc.log as it is written.
+static int g_error_log_fd = -1;
+
+static int is_error_log(const char *path) {
+    size_t n = strlen(path);
+    return n >= 9 && strcmp(path + n - 9, "error.log") == 0;
+}
+
+static int vfs_open_impl(const char *path, int access, int create, int trunc, int append);
+
 // access: 0 read, 1 write, 2 read/write
 int vfs_open(const char *path, int access, int create, int trunc, int append) {
+    int fd = vfs_open_impl(path, access, create, trunc, append);
+    if (fd >= 0 && access != 0 && is_error_log(path)) {
+        g_error_log_fd = fd;
+        vita_log_printf("[vitafs] %s opened for writing; its lines follow\n", path);
+    }
+    return fd;
+}
+
+static int vfs_open_impl(const char *path, int access, int create, int trunc, int append) {
     int fl = access == 0 ? O_RDONLY : access == 1 ? O_WRONLY : O_RDWR;
     if (create) fl |= O_CREAT;
     if (append) fl |= O_APPEND;
@@ -58,7 +78,10 @@ int vfs_open(const char *path, int access, int create, int trunc, int append) {
     }
     return open(path, fl, 0666);
 }
-int vfs_close(int fd) { return close(fd); }
+int vfs_close(int fd) {
+    if (fd == g_error_log_fd) g_error_log_fd = -1;
+    return close(fd);
+}
 int vfs_read(int fd, void *buf, int len) {
 #ifdef VITA_PROFILE
     uint64_t t0 = vita_prof_now_us();
@@ -70,7 +93,10 @@ int vfs_read(int fd, void *buf, int len) {
     return read(fd, buf, len);
 #endif
 }
-int vfs_write(int fd, const void *buf, int len) { return write(fd, buf, len); }
+int vfs_write(int fd, const void *buf, int len) {
+    if (fd >= 0 && (fd == g_error_log_fd || fd == 1 || fd == 2)) vita_log_write((const char *)buf, len);
+    return write(fd, buf, len);
+}
 long long vfs_seek(int fd, long long off, int whence) { return lseek(fd, (off_t)off, whence); }
 int vfs_truncate(int fd, long long size) { return ftruncate(fd, (off_t)size); }
 

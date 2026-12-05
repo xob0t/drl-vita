@@ -1,6 +1,6 @@
 { Minimal runtime glue so FPC's arm-embedded RTL runs as a Vita app:
   - heap via newlib malloc (embedded RTL has no default heap)
-  - Output/StdOut/ErrOutput -> sceClibPrintf + ux0:data/jhc/stdout.log
+  - Output/StdOut/ErrOutput -> sceClibPrintf + the rotating ux0:data/jhc/jhc.log (vitalog.c)
   Must be the first unit in the program's uses clause. }
 unit vitart;
 
@@ -22,10 +22,8 @@ procedure c_free(p: Pointer); cdecl; external name 'free';
 function c_realloc(p: Pointer; size: PtrUInt): Pointer; cdecl; external name 'realloc';
 function c_calloc(n, size: PtrUInt): Pointer; cdecl; external name 'calloc';
 function sceClibPrintf(fmt: PChar): LongInt; cdecl; varargs; external name 'sceClibPrintf';
-function c_fopen(path, mode: PChar): Pointer; cdecl; external name 'fopen';
-function c_fputs(s: PChar; f: Pointer): LongInt; cdecl; external name 'fputs';
-function c_fflush(f: Pointer): LongInt; cdecl; external name 'fflush';
-function c_mkdir(path: PChar; mode: LongWord): LongInt; cdecl; external name 'mkdir';
+procedure vita_log_init; cdecl; external name 'vita_log_init';
+procedure vita_log_line(line: PChar; len: LongInt); cdecl; external name 'vita_log_line';
 
 { The embedded system unit never installs a thread manager, leaving the table
   nil; sysutils (TEncoding) calls InitCriticalSection through it during init.
@@ -428,7 +426,6 @@ const
   );
 
 var
-  LogFile: Pointer = nil;
   LineBuf: array[0..1023] of Char;
   LinePos: Integer = 0;
 
@@ -436,12 +433,8 @@ procedure FlushLine;
 begin
   LineBuf[LinePos] := #0;
   sceClibPrintf('%s'#10, PChar(@LineBuf[0]));
-  if LogFile <> nil then
-  begin
-    c_fputs(@LineBuf[0], LogFile);
-    c_fputs(#10, LogFile);
-    c_fflush(LogFile);
-  end;
+  { Copied into vitalog.c's RAM buffer; its own thread writes the card. }
+  vita_log_line(@LineBuf[0], LinePos);
   LinePos := 0;
 end;
 
@@ -474,8 +467,7 @@ initialization
   SetMemoryManager(VitaMM);
   InstallThreadManager;
   InstallStringManager;
-  c_mkdir('ux0:data/jhc', &777);
-  LogFile := c_fopen('ux0:data/jhc/stdout.log', 'w');
+  vita_log_init;
   OpenIO(Output, @VitaWriteChar, @VitaReadChar, fmOutput, nil);
   OpenIO(StdOut, @VitaWriteChar, @VitaReadChar, fmOutput, nil);
   OpenIO(ErrOutput, @VitaWriteChar, @VitaReadChar, fmOutput, nil);

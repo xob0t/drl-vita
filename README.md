@@ -19,7 +19,7 @@ A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [D
 2. Download `jhcvita.vpk` from [Releases](../../releases) and install it with VitaShell (TITLE_ID `JHCV00001`).
 3. Copy `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from your Steam install of Jupiter Hell Classic into `ux0:data/jhc/`.
 
-Saves go to `ux0:data/jhc/user/` and logs to `ux0:data/jhc/runtime.log` and `ux0:data/jhc/stdout.log`. In Vita3K, put the same four files in `ux0/data/jhc/`.
+Saves go to `ux0:data/jhc/user/`. Each launch writes a log to `ux0:data/jhc/jhc.log`, and the previous launch's log moves to `jhc.old.log`. The log covers boot, trophies, engine and Lua messages and per-level performance. Attach both files to [bug reports](../../issues/new/choose). In Vita3K, put the same four files in `ux0/data/jhc/`.
 
 ## Controls
 

@@ -1,6 +1,8 @@
 // C entry point and Vita runtime config for DRL (Free Pascal arm-embedded).
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/clib.h>
+#include "vitalog.h"
+#include "vitaperf.h"
 #include "vitatrophy.h"
 #ifdef VITA_PROFILE
 #include "vitaprof.h"
@@ -15,13 +17,15 @@ unsigned int _newlib_heap_size_user = 128 * 1024 * 1024;
 // FPC's embedded system unit references _stack_top.
 char _stack_top[4];
 
-// Called by Halt / end of program (System_exit).
+// Called by Halt / end of program (System_exit), also after a Pascal runtime error.
 void _haltproc(void) {
 #ifdef VITA_PROFILE
     vita_prof_flush();
 #endif
     vita_trophies_term();
-    sceClibPrintf("[jhcvita] _haltproc: exiting cleanly\n");
+    vita_perf_term();
+    vita_log_printf("[jhcvita] _haltproc: exiting cleanly\n");
+    vita_log_term(); // the last lines before exit or a fatal error reach jhc.log
     sceKernelExitProcess(0);
     for (;;) {}
 }

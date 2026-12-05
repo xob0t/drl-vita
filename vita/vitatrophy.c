@@ -15,6 +15,7 @@
  * MODE=headless builds get no-op stubs.
  */
 
+#include "vitalog.h"
 #include "vitatrophy.h"
 
 #include <psp2/kernel/clib.h>
@@ -222,7 +223,7 @@ static void disable_trophies(const char *reason) {
 	}
 	pthread_mutex_unlock(&s_lock);
 	if (first)
-		sceClibPrintf("[trophies] disabled: %s\n", reason);
+		vita_log_printf("[trophies] disabled: %s\n", reason);
 }
 
 // Tear down NP resources, then log one "disabled" line with the error code and NoTrpDrm hint.
@@ -269,7 +270,7 @@ static void *trophy_worker_main(void *arg) {
 				s_inflight_handle = TROPHY_INVALID;
 				pthread_mutex_unlock(&s_lock);
 				if (ret == 0 && plat_id >= 0)
-					sceClibPrintf("[trophies] platinum #%03d unlocked\n", plat_id);
+					vita_log_printf("[trophies] platinum #%03d unlocked\n", plat_id);
 			} else {
 				ret = 0;
 			}
@@ -283,7 +284,7 @@ static void *trophy_worker_main(void *arg) {
 			mask_set(s_unlocked_mask, id);
 			mask_clear(s_queued_mask, id);
 			pthread_mutex_unlock(&s_lock);
-			sceClibPrintf("[trophies] unlocked #%03d (%s)\n", id, s_id_to_key[id] ? s_id_to_key[id] : "?");
+			vita_log_printf("[trophies] unlocked #%03d (%s)\n", id, s_id_to_key[id] ? s_id_to_key[id] : "?");
 		} else if (ret == ERR_PLATINUM_CANNOT_UNLOCK) {
 			pthread_mutex_lock(&s_lock);
 			mask_set(s_ignored_mask, id);
@@ -321,7 +322,7 @@ int vita_trophies_unlock(const char *key) {
 	for (int i = 0; i < s_map_count; i++)
 		if (!strcmp(s_map[i].key, key))
 			return unlock_id(s_map[i].id);
-	sceClibPrintf("[trophies] unknown achievement key: %s\n", key);
+	vita_log_printf("[trophies] unknown achievement key: %s\n", key);
 	return 0;
 }
 
@@ -396,7 +397,7 @@ void vita_trophies_init(void) {
 		return;
 	}
 
-	sceClibPrintf("[trophies] setup started (%s, %d mapped)\n", s_comm_id_str, s_map_count);
+	vita_log_printf("[trophies] setup started (%s, %d mapped)\n", s_comm_id_str, s_map_count);
 	while (sceNpTrophySetupDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING) {
 		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 		glClear(TROPHY_GL_COLOR_BUFFER_BIT);
@@ -448,7 +449,7 @@ void vita_trophies_init(void) {
 		return;
 	}
 	s_worker_started = 1;
-	sceClibPrintf("[trophies] ready (%s, %d/%d already unlocked)\n", s_comm_id_str, seeded, s_map_count);
+	vita_log_printf("[trophies] ready (%s, %d/%d already unlocked)\n", s_comm_id_str, seeded, s_map_count);
 }
 
 void vita_trophies_term(void) {

@@ -75,12 +75,12 @@ Stock `rtl/embedded` stubs out file, directory, and time operations. `fpc-toolch
 
 `drl.pas` lists `vitart, vitaos` as its very first units so initialization runs in strict order:
 
-1. **`vita/main.c`**: Sets `sceUserMainThreadStackSize = 4 * 1024 * 1024` (4 MB stack for Pascal + Lua recursion), `_newlib_heap_size_user = 128 * 1024 * 1024` (caps newlib heap so user RAM remains available for vitaGL's GXM memblocks), exports `_stack_top`, and implements `_haltproc` → `sceKernelExitProcess(0)`.
+1. **`vita/main.c`**: Sets `sceUserMainThreadStackSize = 4 * 1024 * 1024` (4 MB stack for Pascal + Lua recursion), `_newlib_heap_size_user = 128 * 1024 * 1024` (caps newlib heap so user RAM remains available for vitaGL's GXM memblocks), exports `_stack_top`, and implements `_haltproc`: it writes the last `[LEVELPERF]` line, flushes `jhc.log` on the calling thread, then calls `sceKernelExitProcess(0)`. A clean exit, `Halt` and a Pascal runtime error all end there.
 2. **`vita/vitart.pas`** (no `sysutils` dependency; runs before `sysutils`):
    - **Heap**: Uses `heapmgr` first so `heapmgr`'s initialization (which installs a 0-byte fixed embedded heap) runs *before* `vitart` installs its `malloc`-backed `TMemoryManager` (using an 8-byte header to track allocation sizes for `ReAllocMem`/`MemSize`). Without `uses heapmgr`, `sysutils` would pull `heapmgr` in later and overwrite the heap manager, causing runtime error 203.
    - **Thread Manager**: Embedded RTL leaves the thread manager table all-nil, causing `PC=0` crashes during `sysutils` (`TEncoding` → `InitCriticalSection`) and `classes` (`BasicEventCreate`) startup. `vitart` installs a single-threaded no-op `TThreadManager`. Because DRL and fpcvalkyrie run Pascal single-threaded (and audio streaming is isolated in pure C), this is sufficient and zero-overhead.
    - **Full `TUnicodeStringManager`**: Fills ASCII `Ansi*` helpers (required by `TStringList.Sort`) as well as UTF-8 / Latin-1 / Wide / Unicode conversion callbacks (required by `fcl-xml` `TXMLDocument` when reading/writing `THOF` / `score.wad`, which otherwise crashes at `fpc_ansistr_to_unicodestr`).
-   - **Console I/O**: Hooks `Output`, `StdOut`, and `ErrOutput` via `consoleio` to write both to `sceClibPrintf` and `ux0:data/jhc/stdout.log`.
+   - **Console I/O**: Hooks `Output`, `StdOut`, and `ErrOutput` via `consoleio` to write both to `sceClibPrintf` and the rotating `jhc.log` (`vitalog.c`, see §7). On Vita, DRL adds a console log sink, so every `Log()` line (`REPORT`, `INFO`, `WARNING`, `ERROR`) and Lua error ends up there too.
 3. **`vita/vitaos.pas` + `vita/vitafs.c`**:
    - Wires `rtl_do_*` and `SysUtilsHooks` to thin C wrappers returning plain integers/strings so Pascal never has to mirror VitaSDK C struct layouts (`struct stat`, `struct dirent`, `SceDateTime`).
    - Uses `sceIoDevctl(dev, 0x3001, ...)` for `DiskFree`/`DiskSize`, `sceKernelGetProcessTimeWide() / 1000` for `GetTickCount64`, and `sceKernelDelayThread` for `Sleep`.
@@ -251,6 +251,27 @@ Two optimization rounds, both measured on a real PS Vita with the `PROFILE=1` pr
 ### Profiler (`PROFILE=1`)
 
 `vita/vitaprof.c` / `vitaprof.h` / `vitaprof.pas` are compiled only with `PROFILE=1` (`-DVITA_PROFILE` / `-dVITA_PROFILE`). They time 18 frame stages (frame work, inter-frame gap, HUD, clear, sprite map update/light/terrain/decals, particles, draw, `GL_INT` conversion, buffer uploads, quad renderer, audio/layers, console, swap), count file reads, sleeps, draws and uploads, and record boot phase marks (`BOOT_START`, `AUDIO_DONE`, `WAD_DONE`, `GFX_DONE`, `BOOT_DONE`). Results go to `ux0:data/jhc/perf.log` every 60 frames with no per-frame heap allocations. Release builds contain none of this code.
+
+### Rotating Log (`vita/vitalog.c`) and Performance Lines (`vita/vitaperf.c`)
+
+Release builds always write `ux0:data/jhc/jhc.log`. The design follows katana-vita's logger:
+
+- `vita_log_printf` (the C shims) and Pascal console output (`vitart.pas`) copy each line, with a `[seconds.ms]` timestamp, into a 64 KiB RAM buffer under a `SceKernelLwMutex`. A low-priority thread on user cores 0 and 2 writes the buffer to the card every 500 ms, so the game thread never waits on a card write. If the buffer fills between flushes, lines are dropped and a `[LOG] N lines not logged` note says how many.
+- `vitafs.c` also copies DRL's `error.log` writes (crash reports) into the log as they happen.
+- At startup, `jhc.log` moves to `jhc.old.log`, so the log of a run that crashed survives one relaunch. After 1 MiB, `jhc.log` moves to `jhc.1.log` (and the old one to `jhc.old.1.log`), which keeps the four files under 4 MiB. An empty `ux0:data/jhc/no_log` turns file logging off.
+- The header holds the version (`APP_VER` plus `git describe`, passed in by `vita/build.sh`), clocks and free memory.
+
+`vitaperf.c` reads two `sceKernelGetProcessTimeWide()` timestamps around `vglSwapBuffers` in `vita_gl_swap`. *Work* is the time from the previous swap's end to this swap's start (DRL, Lua and GL submission); *swap* is the GPU wait plus vsync. Per frame it only adds a few integers, with no allocations and no I/O. It writes:
+
+| Line | When |
+| --- | --- |
+| `[BOOT]` | First game frame: seconds since launch, clocks, free memory, newlib heap |
+| `[LEVELPERF]` | Leaving a scene (DRL calls `vita_perf_set_scene` with `FLevel.Name` on entering a level and `Menu` after the level loop) and at exit: duration, fps, work/swap ms per frame, worst frame, frames over 20/40/100 ms, entry frame (the loading), heap and free memory, CPU MHz |
+| `[SLOWFRAME]` | A frame over 50 ms, other than a scene's entry frame (at most 20 per scene) |
+| `[SLOW]` | Each 10 s window that averages under 57 fps |
+| `[PERF]` | A gap over 5 s (suspend, system dialog, freeze), which is left out of the averages |
+
+`PROFILE=1` (`vitaprof.c`) still works alongside it.
 
 ### Boot Loading Screen (`vita/vitaboot.c`)
 

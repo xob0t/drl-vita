@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <psp2/kernel/clib.h>
+#include "vitalog.h"
 #include <vitaGL.h>
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -223,7 +224,7 @@ void vita_boot_screen_show(void) {
     glLoadIdentity();
     glClearColor(0.f, 0.f, 0.f, 0.f);
 
-    sceClibPrintf("[vitaboot] loading screen shown (%s)\n", from_pic0 ? "pic0.png" : "fallback");
+    vita_log_printf("[vitaboot] loading screen shown (%s)\n", from_pic0 ? "pic0.png" : "fallback");
 }
 
 #endif // !VITA_HEADLESS
