@@ -1,6 +1,6 @@
 # jhc-vita
 
-A PS Vita port of **Jupiter Hell Classic**, built on ChaosForge's open-source [DRL](https://github.com/chaosforgeorg/drl) engine and [fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie). It is cross-compiled with Free Pascal 3.2.4 (`arm-embedded`) and runs on vitaGL, SDL3, SDL3_mixer and Lua 5.1.5.
+A PS Vita port of [**Jupiter Hell Classic**](https://store.steampowered.com/app/3126530/Jupiter_Hell_Classic/), built on ChaosForge's open-source [DRL](https://github.com/chaosforgeorg/drl) engine and [fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie). It is cross-compiled with Free Pascal 3.2.4 (`arm-embedded`) and runs on vitaGL, SDL3, SDL3_mixer and Lua 5.1.5.
 
 > [!IMPORTANT]
 > **No game assets are included.** Supply `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from your own Steam install of **Jupiter Hell Classic** (supports both the full release `0.14c` and Steam Demo `0.14D`, DRL `0.10.12c`).
