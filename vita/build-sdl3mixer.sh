@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reproducibly cross-compile static libSDL3_mixer.a (WAV + bundled stb_vorbis)
+# Reproducibly cross-compile static libSDL3_mixer.a (WAV + stb_vorbis + dr_mp3)
 # for PS Vita (arm-vita-eabi) inside the fpc-vita Docker image.
 #
 # Usage (from the repository root):
@@ -34,7 +34,7 @@ git -C "$SRC_DIR" remote add origin "$SDL_MIXER_REPO"
 git -C "$SRC_DIR" fetch --depth 1 origin "$SDL_MIXER_COMMIT"
 git -C "$SRC_DIR" checkout -q --detach FETCH_HEAD
 
-echo "=== Configuring SDL3_mixer for arm-vita-eabi (WAV + bundled stb_vorbis) ==="
+echo "=== Configuring SDL3_mixer for arm-vita-eabi (WAV + stb_vorbis + dr_mp3) ==="
 cmake -S "$SRC_DIR" -B "$BUILD_DIR" \
   -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN_FILE" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -62,8 +62,8 @@ cmake -S "$SRC_DIR" -B "$BUILD_DIR" \
   -DSDLMIXER_MIDI_TIMIDITY=OFF \
   -DSDLMIXER_MOD=OFF \
   -DSDLMIXER_MOD_XMP=OFF \
-  -DSDLMIXER_MP3=OFF \
-  -DSDLMIXER_MP3_DRMP3=OFF \
+  -DSDLMIXER_MP3=ON \
+  -DSDLMIXER_MP3_DRMP3=ON \
   -DSDLMIXER_MP3_MPG123=OFF \
   -DSDLMIXER_OPUS=OFF \
   -DSDLMIXER_WAVPACK=OFF \

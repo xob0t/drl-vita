@@ -3,6 +3,16 @@
 All notable changes to **jhc-vita** are documented here.
 Each `## [vX.Y.Z]` section is automatically included in the corresponding GitHub Release notes.
 
+## [Unreleased]
+
+### Added
+- **DRL `0.10.12c` compatibility** (standalone or alongside Jupiter Hell Classic via the launch-time module selector and **Settings → Default module**).
+- Enabled bundled `dr_mp3` (`SDLMIXER_MP3_DRMP3=ON`) in `SDL3_mixer` so `data/drlhq/` MP3 music tracks play natively on PS Vita.
+
+### Fixed
+- Fixed `TDRLGFXIO.ReadDefaultFont` loading `font.dat` relative to `app0:` instead of `Paths.DataPath` (`ux0:data/jhc/`), which prevented the multi-module choice screen from opening on PS Vita.
+- Clamped `FFontMult` in `RecalculateScaling` to fit the `1280×720` logical viewport (and initialized `RunLauncherLayer`'s `80×25` / `10×19` dimensions beforehand), fixing menu overflow in DRL's `10×19` font when sharing `settings.lua` (`font_multiplier = 2`) with JHC's `8×12` font.
+
 ## [v1.0.2] - 2026-12-05
 
 ### Fixed
