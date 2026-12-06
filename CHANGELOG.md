@@ -3,7 +3,7 @@
 All notable changes to **drl-vita** (DRL + Jupiter Hell Classic for PS Vita) are documented here.
 Each `## [vX.Y.Z]` section is automatically included in the corresponding GitHub Release notes.
 
-## [Unreleased]
+## [v1.1.0] - 2026-12-06
 
 ### Added
 - Reframed the repository as **drl-vita** covering both **DRL `0.10.12c`** and **Jupiter Hell Classic** in a single VPK (keeping `JHCV00001`, JHC LiveArea artwork, `ux0:data/jhc/`, and all 41 local PS Vita trophies for seamless upgrades).

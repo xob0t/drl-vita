@@ -168,7 +168,7 @@ The 47 PNG textures in `jhc.wad` expand to ~78 MB of raw RGBA pixels. Upstream k
 
 ### Audio (`SDL3_mixer` + Pure-C Lazy OGG Streaming)
 
-FMOD has no PS Vita build, so `jhc-vita` uses `fpcvalkyrie`'s SDL3_mixer backend (`vsdlaudio.pas`) linked against a custom-built `libSDL3_mixer.a` (165 KB, WAV + bundled `stb_vorbis`, zero external codec libraries):
+FMOD has no PS Vita build, so `drl-vita` uses `fpcvalkyrie`'s SDL3_mixer backend (`vsdlaudio.pas`) linked against a custom-built `libSDL3_mixer.a` (~217 KB, WAV + bundled `stb_vorbis` + `dr_mp3`, zero external codec libraries):
 
 - **Sound effects (131 compressed WAVs, 40.3 MB)**: Because zlib `TDecompressionStream` is not seekable (which `MIX_ReadMetadataTags` requires), `vsdlaudio.pas` linearly reads each WAV via `ReadBuffer` into a temporary buffer, loads and predecodes via `SDL_IOFromConstMem`, and immediately frees the temporary buffer.
 - **Music (11 uncompressed OGG tracks, 44.4 MB)**: Rather than reading 44 MB into RAM or letting SDL3's background audio thread (`SDLAudioP15`) call back into Free Pascal's single-threaded runtime/TLS, `TDRLAudio.Load` (`drlaudio.pas`) queries the uncompressed WAD byte range (`GetFileSlice`) and passes it to `vita_sdl_io_from_file_slice` in `vita/vitafs.c`. This pure-C `SDL_IOStream` wraps a 16 KiB buffered `FILE*` restricted to `[base, base + size)`, giving **0 MB idle OGG RAM** and thread-safe track transitions (`jh_main.ogg` → `jh_e1m1.ogg`).
