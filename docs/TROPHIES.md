@@ -1,6 +1,6 @@
 # PS Vita Trophies
 
-jhc-vita ships a local PS Vita trophy set, `JHCV00001_00`: 41 trophies, made of 1 Platinum plus the 40 Steam achievements of Jupiter Hell Classic (Steam AppID `3126530`). `vita/trophies.py` builds the pack and `vita/vitatrophy.c` drives it at runtime.
+drl-vita ships a local PS Vita trophy set, `JHCV00001_00`: 41 trophies, made of 1 Platinum plus the 40 Steam achievements of Jupiter Hell Classic (Steam AppID `3126530`, including the 5 `drl_legacy_*` achievements shared with DRL). `vita/trophies.py` builds the pack and `vita/vitatrophy.c` drives it at runtime.
 
 ## Requirements
 

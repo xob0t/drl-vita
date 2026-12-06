@@ -1,6 +1,6 @@
-# jhc-vita Technical Architecture
+# drl-vita Technical Architecture
 
-This document explains how **Jupiter Hell Classic** (via **DRL 0.10.12c** and **fpcvalkyrie 0.10.12**) is compiled and executed on PlayStation Vita hardware using Free Pascal's `arm-embedded` target, VitaSDK, vitaGL, SDL3, SDL3_mixer, and patched PUC Lua 5.1.5.
+This document explains how **DRL `0.10.12c`** (DoomRL and **Jupiter Hell Classic**, with **fpcvalkyrie `0.10.12`**) is compiled and executed on PlayStation Vita hardware using Free Pascal's `arm-embedded` target, VitaSDK, vitaGL, SDL3, SDL3_mixer, and patched PUC Lua 5.1.5.
 
 ---
 
@@ -8,7 +8,7 @@ This document explains how **Jupiter Hell Classic** (via **DRL 0.10.12c** and **
 
 ```mermaid
 flowchart TD
-    JHC["JHC Game Data (ux0:data/jhc/)\ncore.wad · jhc.wad · config.lua · font.dat"]
+    JHC["Game Data (ux0:data/jhc/)\ncore.wad · drl.wad / jhc.wad · config.lua · font.dat"]
     DRL["DRL 0.10.12c + fpcvalkyrie 0.10.12\n(~127k LOC Free Pascal, -dVITA)"]
     FCL["Pure-Pascal FPC 3.2.4 Packages\nrtl-objpas · fcl-base · fcl-xml · hash · paszlib"]
     RT["Vita Pascal/C Runtime Shim\nvitart.pas · vitaos.pas · vitafs.c · main.c"]
@@ -34,7 +34,7 @@ flowchart TD
 
 ## 1. FPC 3.2.4 `arm-embedded` → PS Vita Toolchain
 
-Free Pascal does not ship an official `arm-vita` OS target. Instead, `jhc-vita` targets **`arm-embedded`** (`SUBARCH=armv7a`, `-CpARMV7A -CfVFPV3 -CaEABIHF -OoFASTMATH`), assembles Pascal units to ARM ELF object files with `-Cn` (no FPC linker pass), and links them with `arm-vita-eabi-gcc` (`-Wl,-q -Wl,--gc-sections`) against VitaSDK's CRT, newlib, and SCE stub libraries.
+Free Pascal does not ship an official `arm-vita` OS target. Instead, `drl-vita` targets **`arm-embedded`** (`SUBARCH=armv7a`, `-CpARMV7A -CfVFPV3 -CaEABIHF -OoFASTMATH`), assembles Pascal units to ARM ELF object files with `-Cn` (no FPC linker pass), and links them with `arm-vita-eabi-gcc` (`-Wl,-q -Wl,--gc-sections`) against VitaSDK's CRT, newlib, and SCE stub libraries.
 
 - All RTL objects in `units/arm-embedded/rtl/` are linked **except `allwinner_a20.o`** (a bare-metal board startup unit that defines its own vector table and `_START`).
 - FCL packages missing from the default `arm-embedded` RTL build (`strutils`, `variants`, `dateutils`, `custapp`, `idea`, `dom`, `xmlread`, `xmlwrite`, `xpath`, `md5`, `zstream`) are pure Pascal and are compiled directly from `/build/fpcsrc/packages/` via `-Fu`/`-Fi`.
@@ -168,7 +168,7 @@ The 47 PNG textures in `jhc.wad` expand to ~78 MB of raw RGBA pixels. Upstream k
 
 ### Audio (`SDL3_mixer` + Pure-C Lazy OGG Streaming)
 
-FMOD has no PS Vita build, so `jhc-vita` uses `fpcvalkyrie`'s SDL3_mixer backend (`vsdlaudio.pas`) linked against a custom-built `libSDL3_mixer.a` (165 KB, WAV + bundled `stb_vorbis`, zero external codec libraries):
+FMOD has no PS Vita build, so `drl-vita` uses `fpcvalkyrie`'s SDL3_mixer backend (`vsdlaudio.pas`) linked against a custom-built `libSDL3_mixer.a` (~217 KB, WAV + bundled `stb_vorbis` + `dr_mp3`, zero external codec libraries):
 
 - **Sound effects (131 compressed WAVs, 40.3 MB)**: Because zlib `TDecompressionStream` is not seekable (which `MIX_ReadMetadataTags` requires), `vsdlaudio.pas` linearly reads each WAV via `ReadBuffer` into a temporary buffer, loads and predecodes via `SDL_IOFromConstMem`, and immediately frees the temporary buffer.
 - **Music (11 uncompressed OGG tracks, 44.4 MB)**: Rather than reading 44 MB into RAM or letting SDL3's background audio thread (`SDLAudioP15`) call back into Free Pascal's single-threaded runtime/TLS, `TDRLAudio.Load` (`drlaudio.pas`) queries the uncompressed WAD byte range (`GetFileSlice`) and passes it to `vita_sdl_io_from_file_slice` in `vita/vitafs.c`. This pure-C `SDL_IOStream` wraps a 16 KiB buffered `FILE*` restricted to `[base, base + size)`, giving **0 MB idle OGG RAM** and thread-safe track transitions (`jh_main.ogg` → `jh_e1m1.ogg`).

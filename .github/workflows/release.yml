@@ -88,14 +88,13 @@ jobs:
           repo = os.environ["REPO"]
 
           header = (
-              "> Targets the **full Steam release** of Jupiter Hell Classic "
-              "(`EA version 0.14c` / DRL `0.10.12c`), and currently also works with the "
-              "**Steam Demo** (`EA DEMO 0.14D`).\n"
+              "> Supports **DRL `0.10.12c`** (free open-source DoomRL) and **Jupiter Hell Classic** "
+              "(`EA version 0.14c` and **Steam Demo** `EA DEMO 0.14D`) in a single VPK.\n"
               ">\n"
-              "> Copy `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from your Steam "
-              "install to `ux0:data/jhc/`, and make sure `ur0:data/libshacccg.suprx` is "
-              "installed. For local PS Vita trophies on retail firmware, install the "
-              "NoTrpDrm plugin under `*main`."
+              "> Copy either DRL `0_10_12c` (`core.wad`, `drl.wad`, `config.lua`, `font.dat`, "
+              "`data/drlhq/`) or JHC (`core.wad`, `jhc.wad`, `config.lua`, `font.dat`) — or both — "
+              "into `ux0:data/jhc/`, and make sure `ur0:data/libshacccg.suprx` is installed. "
+              "For local PS Vita trophies on retail firmware, install the NoTrpDrm plugin under `*main`."
           )
 
           # Extract matching "## [vX.Y.Z]" section from CHANGELOG.md if present.
