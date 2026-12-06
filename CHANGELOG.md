@@ -1,11 +1,12 @@
 # Changelog
 
-All notable changes to **jhc-vita** are documented here.
+All notable changes to **drl-vita** (DRL + Jupiter Hell Classic for PS Vita) are documented here.
 Each `## [vX.Y.Z]` section is automatically included in the corresponding GitHub Release notes.
 
 ## [Unreleased]
 
 ### Added
+- Reframed the repository as **drl-vita** covering both **DRL `0.10.12c`** and **Jupiter Hell Classic** in a single VPK (keeping `JHCV00001`, JHC LiveArea artwork, `ux0:data/jhc/`, and all 41 local PS Vita trophies for seamless upgrades).
 - **DRL `0.10.12c` compatibility** (standalone or alongside Jupiter Hell Classic via the launch-time module selector and **Settings → Default module**).
 - Enabled bundled `dr_mp3` (`SDLMIXER_MP3_DRMP3=ON`) in `SDL3_mixer` so `data/drlhq/` MP3 music tracks play natively on PS Vita.
 

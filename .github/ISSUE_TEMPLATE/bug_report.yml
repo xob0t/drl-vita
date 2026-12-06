@@ -6,8 +6,8 @@ body:
     id: version
     attributes:
       label: Port version
-      description: Check LiveArea → `...` → Information (`00.10` = v0.1.0, `00.20` = v0.2.0), or note the commit if you built from source. The first line of `jhc.log` shows both.
-      placeholder: e.g. v0.2.0 (release VPK)
+      description: Check LiveArea → `...` → Information (`01.02` = v1.0.2), or note the commit if you built from source. The first line of `jhc.log` shows both.
+      placeholder: e.g. v1.0.2 (release VPK)
     validations:
       required: true
 
@@ -15,10 +15,11 @@ body:
     id: game-data
     attributes:
       label: Game data
-      description: Which Steam version of Jupiter Hell Classic the `core.wad` / `jhc.wad` files came from (the title screen shows the version).
+      description: Which game module / WADs you were running (`drl.wad` or `jhc.wad`; the title screen shows the version).
       options:
-        - Full Steam release (0.14c)
-        - Steam Demo (0.14D)
+        - DRL 0.10.12c (open-source DoomRL)
+        - Jupiter Hell Classic — Full Steam release (0.14c)
+        - Jupiter Hell Classic — Steam Demo (0.14D)
         - Other / not sure
     validations:
       required: true

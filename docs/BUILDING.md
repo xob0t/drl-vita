@@ -1,16 +1,16 @@
-# Building jhc-vita from Source
+# Building drl-vita from Source
 
 Everything builds inside Docker, so the host only needs Docker and Git. You don't need Free Pascal, VitaSDK or Python installed locally. Plan for about 4 GB of disk space for the image, the dependencies and the build output.
 
-To test or play the VPK you also need four files from the Jupiter Hell Classic **full Steam release** (`EA version 0.14c`, engine `0.10.12c`): `core.wad`, `jhc.wad`, `config.lua` and `font.dat`.
+To test or play the VPK you also need game data from either the free **DRL `0.10.12c`** release (`core.wad`, `drl.wad`, `config.lua`, `font.dat`, `data/drlhq/`) or **Jupiter Hell Classic** (`EA version 0.14c` / Demo `0.14D`: `core.wad`, `jhc.wad`, `config.lua`, `font.dat`).
 
 ---
 
 ## Quick Start
 
 ```sh
-git clone https://github.com/xob0t/jhc-vita.git
-cd jhc-vita
+git clone https://github.com/xob0t/drl-vita.git
+cd drl-vita
 ./build.sh
 ```
 
@@ -46,7 +46,7 @@ To rebuild the image after changing `fpc-vita.patch`, run `REBUILD_TOOLCHAIN=1 .
 | `.build/drl-jhc` | [chaosforgeorg/drl](https://github.com/chaosforgeorg/drl) tag `0_10_12c` with `vita/drl-vita.patch` applied | `drl-vita.patch` changes |
 | `.build/fpcvalkyrie-jhc` | [chaosforgeorg/fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie) tag `0_10_12` with `vita/fpcvalkyrie-vita.patch` applied | `fpcvalkyrie-vita.patch` changes |
 | `.build/lua-vita/liblua5.1.a` | PUC Lua 5.1.5 with `vita/lua51-64bit-chunk.patch`, built by `vita/build-lua51.sh` | the patch or `build-lua51.sh` changes |
-| `.build/sdl3mixer-vita/libSDL3_mixer.a` | SDL_mixer `516f7ebd` (WAV and bundled `stb_vorbis` only), built by `vita/build-sdl3mixer.sh` | `build-sdl3mixer.sh` changes |
+| `.build/sdl3mixer-vita/libSDL3_mixer.a` | SDL_mixer `516f7ebd` (WAV, bundled `stb_vorbis`, and `dr_mp3`), built by `vita/build-sdl3mixer.sh` | `build-sdl3mixer.sh` changes |
 
 The build tracks these with SHA-256 stamps, so editing a patch or a build script is enough to trigger a refresh on the next build. Don't keep local edits in `.build/`, because a refresh resets the trees there.
 

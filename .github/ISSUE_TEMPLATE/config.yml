@@ -1,11 +1,11 @@
 blank_issues_enabled: true
 contact_links:
   - name: Install & controls (README)
-    url: https://github.com/xob0t/jhc-vita/blob/main/README.md
+    url: https://github.com/xob0t/drl-vita/blob/main/README.md
     about: Installation, the game files you need, controls, and known status
   - name: Trophies
-    url: https://github.com/xob0t/jhc-vita/blob/main/docs/TROPHIES.md
+    url: https://github.com/xob0t/drl-vita/blob/main/docs/TROPHIES.md
     about: How the local PS Vita trophies work and why they need NoTrpDrm on retail firmware
   - name: Building from source
-    url: https://github.com/xob0t/jhc-vita/blob/main/docs/BUILDING.md
+    url: https://github.com/xob0t/drl-vita/blob/main/docs/BUILDING.md
     about: Docker build, build options, and the release workflow
