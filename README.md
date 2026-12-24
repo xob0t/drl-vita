@@ -3,7 +3,7 @@
 A PS Vita port of ChaosForge's open-source [**DRL**](https://github.com/chaosforgeorg/drl) (DoomRL) engine and [**Jupiter Hell Classic**](https://store.steampowered.com/app/3126530/Jupiter_Hell_Classic/), built with [fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie). It is cross-compiled with Free Pascal 3.2.4 (`arm-embedded`) and runs on vitaGL, SDL3, SDL3_mixer and Lua 5.1.5.
 
 > [!IMPORTANT]
-> **No game assets are included.** Supply either the free **DRL `0.10.12c`** release (`core.wad`, `drl.wad`, `config.lua`, `font.dat`, and `data/drlhq/`), or `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from your own Steam install of **Jupiter Hell Classic** (full release `0.14c` or Steam Demo `0.14D`) — or both together.
+> **No game assets are included.** Supply game data matching engine **`0.10.13`**: `core.wad`, `jhc.wad`, `config.lua` and `font.dat` from your own Steam install of **Jupiter Hell Classic `0.15`**, or matching **DRL `0.10.13`** data (`core.wad`, `drl.wad`, `config.lua`, `font.dat`, and `data/drlhq/`) — or both together. (For **DRL `0.10.12c`** or older **JHC `0.14c` / Demo `0.14D`** WADs, use release [`v1.1.0`](../../releases/tag/v1.1.0).)
 
 ## Status
 
@@ -21,9 +21,9 @@ A PS Vita port of ChaosForge's open-source [**DRL**](https://github.com/chaosfor
 1. Use a PS Vita or PS TV with HENkaku/VitaShell and install `ur0:data/libshacccg.suprx`, which you can get with ShaRKBR33D.
 2. Download `jhcvita.vpk` from [Releases](../../releases) and install it with VitaShell (TITLE_ID `JHCV00001`).
 3. Copy your game data into `ux0:data/jhc/` (existing JHC installs keep the same folder, bubble `JHCV00001`, saves, and trophies):
-   - **DRL (`0.10.12c`, free open-source DoomRL):** Copy `core.wad`, `drl.wad`, `config.lua`, `font.dat`, and `data/drlhq/` (MP3 music + WAV SFX) from the [official DRL `0_10_12c` release](https://github.com/chaosforgeorg/drl/releases/tag/0_10_12c). Classic DoomRL `0.9.9.7` WADs are not compatible.
-   - **Jupiter Hell Classic (`0.14c` / Demo `0.14D`):** Copy `core.wad`, `jhc.wad`, `config.lua`, and `font.dat` from your Steam install.
-   - **Both together:** Drop `drl.wad` and `data/drlhq/` alongside `jhc.wad` in `ux0:data/jhc/`. A module selector appears on launch, or you can set a default under **Settings → Default module**.
+   - **Jupiter Hell Classic (`0.15`, Steam):** Copy `core.wad`, `jhc.wad`, `config.lua`, and `font.dat` from your Steam install.
+   - **DRL (`0.10.13`, open-source DoomRL):** Copy matching `0.10.13` `core.wad`, `drl.wad`, `config.lua`, `font.dat`, and `data/drlhq/` (MP3 music + WAV SFX) from [chaosforgeorg/drl](https://github.com/chaosforgeorg/drl/releases). (For **DRL `0.10.12c`** or **JHC `0.14c` / Demo `0.14D`** WADs, use [`v1.1.0`](../../releases/tag/v1.1.0); classic DoomRL `0.9.9.7` WADs are not compatible.)
+   - **Both together:** Drop `drl.wad` and `data/drlhq/` alongside `jhc.wad` in `ux0:data/jhc/` (both must match the `0.10.13` `core.wad`). A module selector appears on launch, or you can set a default under **Settings → Default module**.
 
 Saves go to `ux0:data/jhc/user/`. Each launch writes a log to `ux0:data/jhc/jhc.log`, and the previous launch's log moves to `jhc.old.log`. The log covers boot, trophies, engine and Lua messages and per-level performance. Attach both files to [bug reports](../../issues/new/choose). In Vita3K, put the same four files in `ux0/data/jhc/`.
 

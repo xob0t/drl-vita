@@ -2,7 +2,7 @@
 
 Everything builds inside Docker, so the host only needs Docker and Git. You don't need Free Pascal, VitaSDK or Python installed locally. Plan for about 4 GB of disk space for the image, the dependencies and the build output.
 
-To test or play the VPK you also need game data from either the free **DRL `0.10.12c`** release (`core.wad`, `drl.wad`, `config.lua`, `font.dat`, `data/drlhq/`) or **Jupiter Hell Classic** (`EA version 0.14c` / Demo `0.14D`: `core.wad`, `jhc.wad`, `config.lua`, `font.dat`).
+To test or play the VPK you also need `0.10.13`-compatible game data: **Jupiter Hell Classic `0.15`** (`core.wad`, `jhc.wad`, `config.lua`, `font.dat`) or matching **DRL `0.10.13`** data (`core.wad`, `drl.wad`, `config.lua`, `font.dat`, `data/drlhq/`).
 
 ---
 
@@ -43,8 +43,8 @@ To rebuild the image after changing `fpc-vita.patch`, run `REBUILD_TOOLCHAIN=1 .
 
 | Dependency | Source | Rebuilt when |
 | --- | --- | --- |
-| `.build/drl-jhc` | [chaosforgeorg/drl](https://github.com/chaosforgeorg/drl) tag `0_10_12c` with `vita/drl-vita.patch` applied | `drl-vita.patch` changes |
-| `.build/fpcvalkyrie-jhc` | [chaosforgeorg/fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie) tag `0_10_12` with `vita/fpcvalkyrie-vita.patch` applied | `fpcvalkyrie-vita.patch` changes |
+| `.build/drl-jhc` | [chaosforgeorg/drl](https://github.com/chaosforgeorg/drl) tag `0_10_13` with `vita/drl-vita.patch` applied | `drl-vita.patch` changes |
+| `.build/fpcvalkyrie-jhc` | [chaosforgeorg/fpcvalkyrie](https://github.com/chaosforgeorg/fpcvalkyrie) tag `0_10_13` with `vita/fpcvalkyrie-vita.patch` applied | `fpcvalkyrie-vita.patch` changes |
 | `.build/lua-vita/liblua5.1.a` | PUC Lua 5.1.5 with `vita/lua51-64bit-chunk.patch`, built by `vita/build-lua51.sh` | the patch or `build-lua51.sh` changes |
 | `.build/sdl3mixer-vita/libSDL3_mixer.a` | SDL_mixer `516f7ebd` (WAV, bundled `stb_vorbis`, and `dr_mp3`), built by `vita/build-sdl3mixer.sh` | `build-sdl3mixer.sh` changes |
 

@@ -17,9 +17,10 @@ body:
       label: Game data
       description: Which game module / WADs you were running (`drl.wad` or `jhc.wad`; the title screen shows the version).
       options:
+        - Jupiter Hell Classic — Steam release (0.15 / engine 0.10.13)
+        - DRL 0.10.13 (open-source DoomRL)
         - DRL 0.10.12c (open-source DoomRL)
-        - Jupiter Hell Classic — Full Steam release (0.14c)
-        - Jupiter Hell Classic — Steam Demo (0.14D)
+        - Jupiter Hell Classic — Older Steam release / Demo (0.14c / 0.14D)
         - Other / not sure
     validations:
       required: true

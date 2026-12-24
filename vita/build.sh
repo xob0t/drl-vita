@@ -96,14 +96,14 @@ mkdir -p "$BUILD_DIR"
 if [ -d "$ROOT/drl-jhc" ]; then
   DRL_DIR="$ROOT/drl-jhc"
 else
-  prepare_tree drl-jhc https://github.com/chaosforgeorg/drl.git 0_10_12c "$VITA_DIR/drl-vita.patch"
+  prepare_tree drl-jhc https://github.com/chaosforgeorg/drl.git 0_10_13 "$VITA_DIR/drl-vita.patch"
   DRL_DIR="$BUILD_DIR/drl-jhc"
 fi
 
 if [ -d "$ROOT/fpcvalkyrie-jhc" ]; then
   VALKYRIE_DIR="$ROOT/fpcvalkyrie-jhc"
 else
-  prepare_tree fpcvalkyrie-jhc https://github.com/chaosforgeorg/fpcvalkyrie.git 0_10_12 "$VITA_DIR/fpcvalkyrie-vita.patch"
+  prepare_tree fpcvalkyrie-jhc https://github.com/chaosforgeorg/fpcvalkyrie.git 0_10_13 "$VITA_DIR/fpcvalkyrie-vita.patch"
   VALKYRIE_DIR="$BUILD_DIR/fpcvalkyrie-jhc"
 fi
 

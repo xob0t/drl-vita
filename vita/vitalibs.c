@@ -7,7 +7,7 @@
 //   (default)             : Phase 2 graphics build (SDL3 + SDL3_image + vitaGL)
 //   -DVITA_USE_SDL3_MIXER : Phase 3 audio hook (enables Handle 4 for SDL3_mixer)
 //
-// Symbol coverage: SDL3=274/274, SDL3_image=15/15, GL3=168/346 direct (+8 shimmed/logged, +170 no-op stubs), SDL3_mixer=84/84
+// Symbol coverage: SDL3=278/278, SDL3_image=0/0, GL3=168/346 direct (+8 shimmed/logged, +170 no-op stubs), SDL3_mixer=81/84
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -453,7 +453,7 @@ static void vita_prof_glVertexAttribPointer(unsigned int index, int size, unsign
 #endif // VITA_PROFILE
 
 // ---------------------------------------------------------------------------
-// Handle 1: SDL3 (274/274 symbols in libSDL3.a)
+// Handle 1: SDL3 (278/278 symbols in libSDL3.a)
 // ---------------------------------------------------------------------------
 extern void SDL_AddEventWatch(void);
 extern void SDL_AddGamepadMapping(void);
@@ -602,6 +602,7 @@ extern void SDL_GetSystemTheme(void);
 extern void SDL_GetTextInputArea(void);
 extern void SDL_GetTicks(void);
 extern void SDL_GetTicksNS(void);
+extern void SDL_GetVersion(void);
 extern void SDL_GetVideoDriver(void);
 extern void SDL_GetWindowAspectRatio(void);
 extern void SDL_GetWindowBordersSize(void);
@@ -649,6 +650,8 @@ extern void SDL_IsGamepad(void);
 extern void SDL_IsMainThread(void);
 extern void SDL_LoadFile(void);
 extern void SDL_LoadFile_IO(void);
+extern void SDL_LoadPNG(void);
+extern void SDL_LoadPNG_IO(void);
 extern void SDL_MaximizeWindow(void);
 extern void SDL_MinimizeWindow(void);
 extern void SDL_OpenGamepad(void);
@@ -672,6 +675,7 @@ extern void SDL_RumbleGamepadTriggers(void);
 extern void SDL_RunOnMainThread(void);
 extern void SDL_SaveFile(void);
 extern void SDL_SaveFile_IO(void);
+extern void SDL_SavePNG(void);
 extern void SDL_ScreenKeyboardShown(void);
 extern void SDL_ScreenSaverEnabled(void);
 extern void SDL_SendGamepadEffect(void);
@@ -882,6 +886,7 @@ static const vita_sym_t kSDL3Table[] = {
     { "SDL_GetTextInputArea", (void *)(uintptr_t)&SDL_GetTextInputArea },
     { "SDL_GetTicks", (void *)(uintptr_t)&SDL_GetTicks },
     { "SDL_GetTicksNS", (void *)(uintptr_t)&SDL_GetTicksNS },
+    { "SDL_GetVersion", (void *)(uintptr_t)&SDL_GetVersion },
     { "SDL_GetVideoDriver", (void *)(uintptr_t)&SDL_GetVideoDriver },
     { "SDL_GetWindowAspectRatio", (void *)(uintptr_t)&SDL_GetWindowAspectRatio },
     { "SDL_GetWindowBordersSize", (void *)(uintptr_t)&SDL_GetWindowBordersSize },
@@ -929,6 +934,8 @@ static const vita_sym_t kSDL3Table[] = {
     { "SDL_IsMainThread", (void *)(uintptr_t)&SDL_IsMainThread },
     { "SDL_LoadFile", (void *)(uintptr_t)&SDL_LoadFile },
     { "SDL_LoadFile_IO", (void *)(uintptr_t)&SDL_LoadFile_IO },
+    { "SDL_LoadPNG", (void *)(uintptr_t)&SDL_LoadPNG },
+    { "SDL_LoadPNG_IO", (void *)(uintptr_t)&SDL_LoadPNG_IO },
     { "SDL_MaximizeWindow", (void *)(uintptr_t)&SDL_MaximizeWindow },
     { "SDL_MinimizeWindow", (void *)(uintptr_t)&SDL_MinimizeWindow },
     { "SDL_OpenGamepad", (void *)(uintptr_t)&SDL_OpenGamepad },
@@ -952,6 +959,7 @@ static const vita_sym_t kSDL3Table[] = {
     { "SDL_RunOnMainThread", (void *)(uintptr_t)&SDL_RunOnMainThread },
     { "SDL_SaveFile", (void *)(uintptr_t)&SDL_SaveFile },
     { "SDL_SaveFile_IO", (void *)(uintptr_t)&SDL_SaveFile_IO },
+    { "SDL_SavePNG", (void *)(uintptr_t)&SDL_SavePNG },
     { "SDL_ScreenKeyboardShown", (void *)(uintptr_t)&SDL_ScreenKeyboardShown },
     { "SDL_ScreenSaverEnabled", (void *)(uintptr_t)&SDL_ScreenSaverEnabled },
     { "SDL_SendGamepadEffect", (void *)(uintptr_t)&SDL_SendGamepadEffect },
@@ -1011,43 +1019,6 @@ static const vita_sym_t kSDL3Table[] = {
     { "SDL_WasInit", (void *)(uintptr_t)&SDL_WasInit },
     { "SDL_WindowHasSurface", (void *)(uintptr_t)&SDL_WindowHasSurface },
     { "SDL_free", (void *)(uintptr_t)&SDL_free },
-};
-
-// ---------------------------------------------------------------------------
-// Handle 2: SDL3_image (15/15 symbols in libSDL3_image.a)
-// ---------------------------------------------------------------------------
-extern void IMG_FreeAnimation(void);
-extern void IMG_Load(void);
-extern void IMG_LoadAnimation(void);
-extern void IMG_LoadAnimationTyped_IO(void);
-extern void IMG_LoadAnimation_IO(void);
-extern void IMG_LoadGIFAnimation_IO(void);
-extern void IMG_LoadSizedSVG_IO(void);
-extern void IMG_LoadTyped_IO(void);
-extern void IMG_LoadWEBPAnimation_IO(void);
-extern void IMG_Load_IO(void);
-extern void IMG_SaveJPG(void);
-extern void IMG_SaveJPG_IO(void);
-extern void IMG_SavePNG(void);
-extern void IMG_SavePNG_IO(void);
-extern void IMG_Version(void);
-
-static const vita_sym_t kSDL3ImageTable[] = {
-    { "IMG_FreeAnimation", (void *)(uintptr_t)&IMG_FreeAnimation },
-    { "IMG_Load", (void *)(uintptr_t)&IMG_Load },
-    { "IMG_LoadAnimation", (void *)(uintptr_t)&IMG_LoadAnimation },
-    { "IMG_LoadAnimationTyped_IO", (void *)(uintptr_t)&IMG_LoadAnimationTyped_IO },
-    { "IMG_LoadAnimation_IO", (void *)(uintptr_t)&IMG_LoadAnimation_IO },
-    { "IMG_LoadGIFAnimation_IO", (void *)(uintptr_t)&IMG_LoadGIFAnimation_IO },
-    { "IMG_LoadSizedSVG_IO", (void *)(uintptr_t)&IMG_LoadSizedSVG_IO },
-    { "IMG_LoadTyped_IO", (void *)(uintptr_t)&IMG_LoadTyped_IO },
-    { "IMG_LoadWEBPAnimation_IO", (void *)(uintptr_t)&IMG_LoadWEBPAnimation_IO },
-    { "IMG_Load_IO", (void *)(uintptr_t)&IMG_Load_IO },
-    { "IMG_SaveJPG", (void *)(uintptr_t)&IMG_SaveJPG },
-    { "IMG_SaveJPG_IO", (void *)(uintptr_t)&IMG_SaveJPG_IO },
-    { "IMG_SavePNG", (void *)(uintptr_t)&IMG_SavePNG },
-    { "IMG_SavePNG_IO", (void *)(uintptr_t)&IMG_SavePNG_IO },
-    { "IMG_Version", (void *)(uintptr_t)&IMG_Version },
 };
 
 // ---------------------------------------------------------------------------
@@ -1623,7 +1594,7 @@ static void *vita_gl_get_proc_address(const char *name) {
 }
 
 // ---------------------------------------------------------------------------
-// Handle 4: SDL3_mixer (84/84 symbols in libSDL3_mixer.a — guard with -DVITA_USE_SDL3_MIXER)
+// Handle 4: SDL3_mixer (81/84 symbols in libSDL3_mixer.a — guard with -DVITA_USE_SDL3_MIXER)
 // ---------------------------------------------------------------------------
 #ifdef VITA_USE_SDL3_MIXER
 extern void MIX_AudioFramesToMS(void);
@@ -1651,7 +1622,6 @@ extern void MIX_GetAudioFormat(void);
 extern void MIX_GetAudioProperties(void);
 extern void MIX_GetGroupMixer(void);
 extern void MIX_GetGroupProperties(void);
-extern void MIX_GetMasterGain(void);
 extern void MIX_GetMixerFormat(void);
 extern void MIX_GetMixerProperties(void);
 extern void MIX_GetNumAudioDecoders(void);
@@ -1683,7 +1653,6 @@ extern void MIX_ResumeAllTracks(void);
 extern void MIX_ResumeTag(void);
 extern void MIX_ResumeTrack(void);
 extern void MIX_SetGroupPostMixCallback(void);
-extern void MIX_SetMasterGain(void);
 extern void MIX_SetPostMixCallback(void);
 extern void MIX_SetTagGain(void);
 extern void MIX_SetTrack3DPosition(void);
@@ -1704,7 +1673,6 @@ extern void MIX_StopTag(void);
 extern void MIX_StopTrack(void);
 extern void MIX_TagTrack(void);
 extern void MIX_TrackFramesToMS(void);
-extern void MIX_TrackLooping(void);
 extern void MIX_TrackMSToFrames(void);
 extern void MIX_TrackPaused(void);
 extern void MIX_TrackPlaying(void);
@@ -1737,8 +1705,8 @@ static const vita_sym_t kSDL3MixerTable[] = {
     { "MIX_GetAudioProperties", (void *)(uintptr_t)&MIX_GetAudioProperties },
     { "MIX_GetGroupMixer", (void *)(uintptr_t)&MIX_GetGroupMixer },
     { "MIX_GetGroupProperties", (void *)(uintptr_t)&MIX_GetGroupProperties },
-    { "MIX_GetMasterGain", (void *)(uintptr_t)&MIX_GetMasterGain },
     { "MIX_GetMixerFormat", (void *)(uintptr_t)&MIX_GetMixerFormat },
+    { "MIX_GetMixerGain", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "MIX_GetMixerProperties", (void *)(uintptr_t)&MIX_GetMixerProperties },
     { "MIX_GetNumAudioDecoders", (void *)(uintptr_t)&MIX_GetNumAudioDecoders },
     { "MIX_GetTrack3DPosition", (void *)(uintptr_t)&MIX_GetTrack3DPosition },
@@ -1746,6 +1714,7 @@ static const vita_sym_t kSDL3MixerTable[] = {
     { "MIX_GetTrackAudioStream", (void *)(uintptr_t)&MIX_GetTrackAudioStream },
     { "MIX_GetTrackFrequencyRatio", (void *)(uintptr_t)&MIX_GetTrackFrequencyRatio },
     { "MIX_GetTrackGain", (void *)(uintptr_t)&MIX_GetTrackGain },
+    { "MIX_GetTrackLoops", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "MIX_GetTrackMixer", (void *)(uintptr_t)&MIX_GetTrackMixer },
     { "MIX_GetTrackPlaybackPosition", (void *)(uintptr_t)&MIX_GetTrackPlaybackPosition },
     { "MIX_GetTrackProperties", (void *)(uintptr_t)&MIX_GetTrackProperties },
@@ -1769,7 +1738,7 @@ static const vita_sym_t kSDL3MixerTable[] = {
     { "MIX_ResumeTag", (void *)(uintptr_t)&MIX_ResumeTag },
     { "MIX_ResumeTrack", (void *)(uintptr_t)&MIX_ResumeTrack },
     { "MIX_SetGroupPostMixCallback", (void *)(uintptr_t)&MIX_SetGroupPostMixCallback },
-    { "MIX_SetMasterGain", (void *)(uintptr_t)&MIX_SetMasterGain },
+    { "MIX_SetMixerGain", (void *)(uintptr_t)&vita_noop_stub }, // missing stub
     { "MIX_SetPostMixCallback", (void *)(uintptr_t)&MIX_SetPostMixCallback },
     { "MIX_SetTagGain", (void *)(uintptr_t)&MIX_SetTagGain },
     { "MIX_SetTrack3DPosition", (void *)(uintptr_t)&MIX_SetTrack3DPosition },
@@ -1790,7 +1759,6 @@ static const vita_sym_t kSDL3MixerTable[] = {
     { "MIX_StopTrack", (void *)(uintptr_t)&MIX_StopTrack },
     { "MIX_TagTrack", (void *)(uintptr_t)&MIX_TagTrack },
     { "MIX_TrackFramesToMS", (void *)(uintptr_t)&MIX_TrackFramesToMS },
-    { "MIX_TrackLooping", (void *)(uintptr_t)&MIX_TrackLooping },
     { "MIX_TrackMSToFrames", (void *)(uintptr_t)&MIX_TrackMSToFrames },
     { "MIX_TrackPaused", (void *)(uintptr_t)&MIX_TrackPaused },
     { "MIX_TrackPlaying", (void *)(uintptr_t)&MIX_TrackPlaying },
@@ -1859,9 +1827,6 @@ void *vita_lib_sym(unsigned int handle, const char *sym) {
     switch (handle) {
         case VITA_LIB_SDL3:
             addr = sym_lookup(kSDL3Table, sizeof(kSDL3Table) / sizeof(kSDL3Table[0]), sym);
-            break;
-        case VITA_LIB_SDL3_IMAGE:
-            addr = sym_lookup(kSDL3ImageTable, sizeof(kSDL3ImageTable) / sizeof(kSDL3ImageTable[0]), sym);
             break;
         case VITA_LIB_GL:
             addr = vita_gl_get_proc_address(sym);

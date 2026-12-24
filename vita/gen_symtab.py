@@ -688,18 +688,19 @@ def generate_vitalibs_c(
     w("};")
     w("")
 
-    # SDL3_image externs & table
-    w("// ---------------------------------------------------------------------------")
-    w(f"// Handle 2: SDL3_image ({stats['SDL3_image']['direct']}/{stats['SDL3_image']['total']} symbols in libSDL3_image.a)")
-    w("// ---------------------------------------------------------------------------")
-    out.extend(emit_extern_decls(img_direct))
-    w("")
-    w("static const vita_sym_t kSDL3ImageTable[] = {")
-    for sym, expr, note in img_entries:
-        comment = f" // {note}" if note else ""
-        w(f'    {{ "{sym}", {expr} }},{comment}')
-    w("};")
-    w("")
+    # SDL3_image externs & table (optional: removed in fpcvalkyrie 0_10_13)
+    if img_entries:
+        w("// ---------------------------------------------------------------------------")
+        w(f"// Handle 2: SDL3_image ({stats['SDL3_image']['direct']}/{stats['SDL3_image']['total']} symbols in libSDL3_image.a)")
+        w("// ---------------------------------------------------------------------------")
+        out.extend(emit_extern_decls(img_direct))
+        w("")
+        w("static const vita_sym_t kSDL3ImageTable[] = {")
+        for sym, expr, note in img_entries:
+            comment = f" // {note}" if note else ""
+            w(f'    {{ "{sym}", {expr} }},{comment}')
+        w("};")
+        w("")
 
     # GL3 / vitaGL externs & table
     w("// ---------------------------------------------------------------------------")
@@ -823,9 +824,10 @@ def generate_vitalibs_c(
     w("        case VITA_LIB_SDL3:")
     w("            addr = sym_lookup(kSDL3Table, sizeof(kSDL3Table) / sizeof(kSDL3Table[0]), sym);")
     w("            break;")
-    w("        case VITA_LIB_SDL3_IMAGE:")
-    w("            addr = sym_lookup(kSDL3ImageTable, sizeof(kSDL3ImageTable) / sizeof(kSDL3ImageTable[0]), sym);")
-    w("            break;")
+    if img_entries:
+        w("        case VITA_LIB_SDL3_IMAGE:")
+        w("            addr = sym_lookup(kSDL3ImageTable, sizeof(kSDL3ImageTable) / sizeof(kSDL3ImageTable[0]), sym);")
+        w("            break;")
     w("        case VITA_LIB_GL:")
     w("            addr = vita_gl_get_proc_address(sym);")
     w("            break;")
@@ -883,7 +885,8 @@ def main() -> int:
     args = parser.parse_args()
 
     sdl3_req = parse_pas_symbols(args.valkyrie_libs, ["vsdl3library.pas"])
-    img_req = parse_pas_symbols(args.valkyrie_libs, ["vsdl3imagelibrary.pas"])
+    img_pas = args.valkyrie_libs / "vsdl3imagelibrary.pas"
+    img_req = parse_pas_symbols(args.valkyrie_libs, ["vsdl3imagelibrary.pas"]) if img_pas.is_file() else []
     gl_req = parse_pas_symbols(
         args.valkyrie_libs,
         ["vgl3library.pas", "vgl15calls.inc", "vgl21calls.inc", "vgl33calls.inc"],
@@ -891,7 +894,7 @@ def main() -> int:
     )
 
     sdl3_avail = dump_archive_symbols(args.nm, args.vitasdk_lib / "libSDL3.a")
-    img_avail = dump_archive_symbols(args.nm, args.vitasdk_lib / "libSDL3_image.a")
+    img_avail = dump_archive_symbols(args.nm, args.vitasdk_lib / "libSDL3_image.a") if img_req else set()
     gl_avail = dump_archive_symbols(args.nm, args.vitasdk_lib / "libvitaGL.a")
 
     mixer_req: Optional[List[str]] = None

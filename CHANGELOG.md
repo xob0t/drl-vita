@@ -3,6 +3,23 @@
 All notable changes to **drl-vita** (DRL + Jupiter Hell Classic for PS Vita) are documented here.
 Each `## [vX.Y.Z]` section is automatically included in the corresponding GitHub Release notes.
 
+## [v1.2.0] - 2026-12-24
+
+### Added
+- **DRL `0.10.13` & Jupiter Hell Classic `0.15` support**: rebased the engine and `fpcvalkyrie` onto upstream `0_10_13` (note: matching `0.10.13` `core.wad` + `jhc.wad` / `drl.wad` are required; users on `0.10.12c` / JHC `0.14c` / Demo `0.14D` WADs should stay on `v1.1.0`).
+- **Temporal dithering & smooth visual presentation**: ported upstream's `TDRLVisualMap`, smooth lighting fades, `TDecalStore`, and 8×8 ordered temporal dithering to Vita Cg shaders (float-math Bayer without bitwise ops, zero extra vertex interpolators) integrated with the Vita terrain quad cache.
+- **Positional audio (`Spatial` / `Stereo` / `Off`)**: wired `MIX_SetTrack3DPosition` and `MIX_SetTrackStereo` directly in `vitalibs.c` for upstream's new **Settings → Audio → Sound positioning** option.
+- **Stick menu navigation**: enabled upstream's **Settings → Input → Stick menu navigation** option on PS Vita.
+- **Startup trophy reconciliation**: implemented `TVitaStore.DoReconcileAchievements` so previously earned badges reconcile against local PS Vita trophies on load.
+
+### Changed
+- Adopted upstream's `TGLConsoleRenderer.FitScale` font clamping, `AllowWindowed = False` fullscreen lock, `TIORL.CreateTerminalDriver`/`CreateTerminalRenderer` (`vnullio` on Vita), SDL3 built-in PNG loading (`SDL_LoadPNG`), and `vluatools` zero-allocation optimizations (dropping superseded port workarounds).
+- Kept SDL3_mixer as the audio backend on Vita even after upstream `0.10.13` changed default `SoundEngine` to FMOD on non-Windows.
+
+### Fixed
+- Fixed `TAnsiStringArray` type shadowing under FPC 3.2.4 (`SysUtils.TAnsiStringArray`) in `vutil.pas`.
+- Added missing `Result := 0` return to the new `lua_being_animate_transition` Lua callback for Vita 32-bit pointer safety.
+
 ## [v1.1.0] - 2026-12-06
 
 ### Added
